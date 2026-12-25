@@ -179,8 +179,9 @@ def _load_refresh(client_id, token):
     if not row or row["client_id"] != client_id:
         return None
     if row["revoked_at"]:
-        # a rotated refresh token used again: someone may have copied it, end the whole grant
-        if row["last_used_at"] is not None:
+        # a rotated refresh token used again: someone may have copied it, end the whole grant.
+        # Within 60 s it is more likely a client retrying a refresh, so it is only refused.
+        if row["last_used_at"] is not None and row["last_used_at"] < datetime.now(timezone.utc) - timedelta(seconds=60):
             with db.tx() as cur:
                 cur.execute("UPDATE oauth_tokens SET revoked_at = now() WHERE grant_id = %s AND revoked_at IS NULL", (row["grant_id"],))
         return None
