@@ -31,7 +31,8 @@ curl -fsS http://127.0.0.1:18100/health && echo " - deployed"
 '@
 $skip = if ($SkipTests) { "1" } else { "0" }
 $script = Join-Path $env:TEMP "workshop-deploy.sh"
-[IO.File]::WriteAllText($script, ("export SKIP_TESTS=$skip`n" + $remote) -replace "`r", "")
+$text = ("export SKIP_TESTS=$skip`n" + $remote) -replace "`r", ""
+[IO.File]::WriteAllText($script, $text)
 scp -i $key -q $script "${server}:/tmp/workshop-deploy.sh"
 ssh -i $key $server "bash /tmp/workshop-deploy.sh"
 if ($LASTEXITCODE -ne 0) { throw "Deploy failed" }
