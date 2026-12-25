@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Workshop{% endblock %}
+{% block content %}
+<div class="consent">
+  <h1>Sign in to Workshop</h1>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="pw">Password</label>
+    <input id="pw" type="password" name="password" autocomplete="current-password" autofocus required>
+    <p class="muted small">You stay signed in on this device for about a year, until you sign out.</p>
+    <button class="btn primary huge" type="submit">Sign in</button>
+  </form>
+</div>
+{% endblock %}

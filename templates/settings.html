@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Settings · Workshop{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+
+<h2>Photo analysis cost</h2>
+<div class="card">
+  <div class="grid2">
+    <div><div class="muted small">This month</div><div style="font-size:1.6rem;font-weight:700">{{ '%.2f'|format(usage.month_eur) }} €</div><div class="small muted">of {{ '%.2f'|format(usage.limit_eur) }} € limit · {{ usage.month_photos }} photos</div></div>
+    <div><div class="muted small">Per photo (30 days)</div><div style="font-size:1.6rem;font-weight:700">{% if usage.avg_per_photo_eur %}{{ '%.3f'|format(usage.avg_per_photo_eur) }} €{% else %}–{% endif %}</div>
+      <div class="small muted">{% if usage.max_per_photo_eur %}max {{ '%.3f'|format(usage.max_per_photo_eur) }} €{% endif %}</div></div>
+  </div>
+  {% if usage.left_eur <= 0 %}<div class="note bad">The monthly limit is reached. New photos wait until you raise it.</div>{% endif %}
+  {% if usage.models %}
+  <table class="data" style="margin-top:10px"><tr><th>Model (30 days)</th><th>Photos</th><th>€</th></tr>
+  {% for m in usage.models %}<tr><td class="small mono">{{ m.model }}</td><td>{{ m.photos }}</td><td>{{ '%.3f'|format(m.eur) }}</td></tr>{% endfor %}</table>
+  {% endif %}
+  {% if usage.history|length > 1 %}
+  <table class="data" style="margin-top:10px"><tr><th>Month</th><th>Photos</th><th>€</th></tr>
+  {% for m in usage.history %}<tr><td>{{ m.month }}</td><td>{{ m.photos }}</td><td>{{ '%.2f'|format(m.eur) }}</td></tr>{% endfor %}</table>
+  {% endif %}
+  <p class="small muted">USD→EUR {{ usage.rate }} (ECB daily rate). The connector itself makes no AI calls.</p>
+</div>
+
+<form method="post" action="/settings" class="card">
+  {% if not key_set %}<div class="note warn">No OpenRouter key on the server yet, so photos cannot be analysed. See the guide: <span class="mono">deploy/set-secret.sh OPENROUTER_API_KEY</span>.</div>{% endif %}
+  <label>Vision model (OpenRouter id)</label>
+  <input name="vision_model" value="{{ s.vision_model }}" list="models" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <datalist id="models">{% for m in models %}<option value="{{ m.id }}">{{ m.note }} · ${{ m.price }} per M tokens</option>{% endfor %}</datalist>
+  <p class="small muted">{% for m in models %}<span class="mono">{{ m.id }}</span> – {{ m.note }}<br>{% endfor %}</p>
+  <label>Monthly limit (EUR)</label>
+  <input name="monthly_limit_eur" inputmode="decimal" value="{{ s.monthly_limit_eur }}">
+  <label class="check"><input type="checkbox" name="second_look" value="1" {{ 'checked' if s.second_look }}> Second look at full-size crops (more accurate, costs more)</label>
+  <label class="check"><input type="checkbox" name="opencv_count" value="1" {{ 'checked' if s.opencv_count }}> Extra count with image segmentation (free)</label>
+  <label>Treat counts older than this as uncertain (days)</label>
+  <input name="stale_days" inputmode="numeric" value="{{ s.stale_days }}">
+  <button class="btn primary wide" style="margin-top:12px">Save settings</button>
+</form>
+
+<h2 id="keys">Personal access keys</h2>
+<p class="small muted">For Claude Code and other tools: send as <span class="mono">Authorization: Bearer …</span> to <span class="mono">{{ MCP_URL }}</span>.</p>
+{% if new_key %}
+<div class="note warn"><b>Copy this key now. It is shown only once.</b>
+  <div class="copy" style="margin-top:8px"><input id="newkey" value="{{ new_key }}" readonly><button class="btn" type="button" data-copy="#newkey">Copy</button></div></div>
+{% endif %}
+<form method="post" action="/keys" class="card">
+  <label>Name for a new key</label>
+  <input name="name" placeholder="e.g. Claude Code on Windows PC" required>
+  <button class="btn primary wide" style="margin-top:12px">Create key</button>
+</form>
+{% for k in keys %}
+<div class="card">
+  <b>{{ k.name }}</b> <span class="mono small muted">{{ k.prefix }}…</span>
+  {% if k.revoked_at %}<span class="pill bad">revoked {{ k.revoked_at|when }}</span>{% else %}<span class="pill ok">active</span>{% endif %}
+  <div class="small muted">created {{ k.created_at|when }}{% if k.last_used_at %} · last used {{ k.last_used_at|when }}{% else %} · never used{% endif %}</div>
+  {% if not k.revoked_at %}<form method="post" action="/keys/{{ k.id }}/revoke"><button class="btn danger" style="margin-top:8px" data-confirm="Revoke this key? Tools using it stop working at once.">Revoke</button></form>{% endif %}
+</div>
+{% endfor %}
+
+<h2 id="apps">Connected apps (OAuth)</h2>
+{% for a in apps %}
+<div class="card">
+  <b>{{ a.info.client_name or 'unnamed app' }}</b>
+  {% if a.revoked_at %}<span class="pill bad">access removed</span>{% elif a.active %}<span class="pill ok">connected</span>{% else %}<span class="pill">not connected</span>{% endif %}
+  <div class="small muted">returns to {{ (a.info.redirect_uris or [''])[0] }}</div>
+  <div class="small muted">registered {{ a.created_at|when }}{% if a.last_used %} · last used {{ a.last_used|when }}{% endif %}</div>
+  {% if not a.revoked_at %}<form method="post" action="/apps/{{ a.client_id }}/revoke"><button class="btn danger" style="margin-top:8px" data-confirm="Remove this app's access?">Remove access</button></form>{% endif %}
+</div>
+{% else %}<p class="muted">None yet. See <a href="/connect">Connect an AI</a>.</p>{% endfor %}
+
+<h2 id="sessions">Signed-in devices</h2>
+{% for s in sessions %}
+<div class="card small"><b>{{ 'This device' if s.id == current_sid else 'Other device' }}</b> · last seen {{ s.last_seen|when }}<div class="muted">{{ s.user_agent[:120] }}</div></div>
+{% endfor %}
+<form method="post" action="/sessions/end-others"><button class="btn wide">Sign out all other devices</button></form>
+
+<h2>Backups</h2>
+<div class="card">
+{% if backup %}
+  <p>Last backup: <b>{{ backup.finished }}</b> · {{ backup.status }}</p>
+  <p class="small muted">Database {{ backup.db_size }}, photos {{ backup.photos_size }}. Kept {{ backup.keep_days }} days on the server{% if backup.offsite %}; off-site copy: {{ backup.offsite }}{% endif %}.</p>
+  {% if backup.status != 'ok' %}<div class="note bad">{{ backup.message }}</div>{% endif %}
+{% else %}
+  <p class="muted">No backup has run yet.</p>
+{% endif %}
+</div>
+{% endblock %}

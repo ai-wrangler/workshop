@@ -1,0 +1,32 @@
+name: workshop-test
+
+# Runs the test suite against a throwaway database. Used by deploy/deploy.ps1 before every deploy:
+#   docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
+services:
+  testdb:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: workshop_test
+      POSTGRES_USER: workshop
+      POSTGRES_PASSWORD: workshop
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workshop -d workshop_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    build:
+      context: .
+      args:
+        DEV: "1"
+    depends_on:
+      testdb:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://workshop:workshop@testdb:5432/workshop_test
+      DATA_DIR: /tmp/workshop-test-data
+      WORKSHOP_TESTING: "1"
+    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]

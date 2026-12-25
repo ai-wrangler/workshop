@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block topright %}<a class="btn quiet" href="/items/new">+ Add by hand</a>{% endblock %}
+{% block content %}
+<form class="search" method="get" action="/items" role="search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search: ESP32, rezistori, M3 screw…" aria-label="Search" enterkeyhint="search">
+  {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+  {% if location %}<input type="hidden" name="location" value="{{ location }}">{% endif %}
+  <button class="btn" type="submit" aria-label="Search">Search</button>
+</form>
+<div class="chips">
+  <a href="/items?q={{ q|urlencode }}" class="{{ 'on' if not category }}">All</a>
+  {% for key, label in CATEGORIES.items() %}
+  <a href="/items?q={{ q|urlencode }}&category={{ key }}" class="{{ 'on' if category == key }}">{{ label.split(' (')[0] }}</a>
+  {% endfor %}
+</div>
+<div class="chips">
+  <a href="/items?q={{ q|urlencode }}&category={{ category }}&free={{ '' if free else '1' }}" class="{{ 'on' if free }}">Only free</a>
+  <a href="/items?q={{ q|urlencode }}&category={{ category }}&archived={{ '' if archived else '1' }}" class="{{ 'on' if archived }}">Include archived</a>
+  {% if location %}<a class="on" href="/items?q={{ q|urlencode }}&category={{ category }}">Location {{ location }} ✕</a>{% endif %}
+</div>
+<p class="muted small">{{ total }} item{{ '' if total == 1 else 's' }}{% if not q %}, recently changed first{% endif %}</p>
+<ul class="list">
+{% for r in rows %}
+  <li><a class="row" href="/items/{{ r.id }}">
+    {% if r.photo_uid %}<img class="thumb" src="/photos/{{ r.photo_uid }}/thumb.jpg" alt="" loading="lazy">{% else %}<span class="thumb">no photo</span>{% endif %}
+    <span class="main">
+      <span class="name">{{ r.name }}{% if r.archived %} <span class="pill">archived</span>{% endif %}</span>
+      <span class="sub">{{ r.location or 'no location' }}</span>
+      <span class="sure {{ r.certainty.level }}">{% if r.qty_method == 'estimated' %}≈ estimated{% elif r.certainty.level == 'low' %}old count{% else %}{{ QTY_METHODS[r.qty_method] }}{% endif %}</span>
+    </span>
+    <span class="qty">
+      <span class="big">{{ r.free|num }}</span>
+      <span class="of">{{ r.unit }}{% if r.held %} free of {{ r.quantity|num }}{% else %} free{% endif %}</span>
+    </span>
+  </a></li>
+{% else %}
+  <li class="empty">{% if q %}Nothing found for “{{ q }}”.{% else %}No items yet. Tap <b>Add</b> below to photograph some.{% endif %}</li>
+{% endfor %}
+</ul>
+{% if total > page_no * limit %}
+<a class="btn wide" href="/items?q={{ q|urlencode }}&category={{ category }}&free={{ free }}&archived={{ archived }}&page_no={{ page_no + 1 }}">More</a>
+{% endif %}
+{% endblock %}

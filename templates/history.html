@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}History · Workshop{% endblock %}
+{% block content %}
+<h1>History</h1>
+<div class="chips">
+  <a href="/history" class="{{ 'on' if not who }}">Everything</a>
+  <a href="/history?who=me" class="{{ 'on' if who == 'me' }}">Me</a>
+  <a href="/history?who=photo" class="{{ 'on' if who == 'photo' }}">Photo analysis</a>
+  <a href="/history?who=ai:" class="{{ 'on' if who == 'ai:' }}">Connected AIs</a>
+</div>
+{% for h in rows %}
+<div class="hist {{ 'undone' if h.undone_by }}">
+  <div>{% if h.item_id %}<a href="/items/{{ h.item_id }}">{{ h.summary }}</a>{% else %}{{ h.summary }}{% endif %}</div>
+  <div class="who">{{ h.at|when }} · {{ h.actor|actor }}</div>
+  {% if not h.undone_by and h.action not in ('undo', 'photo') %}
+  <form method="post" action="/history/{{ h.id }}/undo" class="inline"><input type="hidden" name="back_to" value="/history{{ '?who=' ~ who if who }}"><button class="btn quiet small" data-confirm="Undo this change?">Undo</button></form>
+  {% endif %}
+</div>
+{% else %}<p class="empty">No changes yet.</p>{% endfor %}
+{% endblock %}

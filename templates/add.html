@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Add by photo · Workshop{% endblock %}
+{% block content %}
+<h1>Add by photo</h1>
+{% if not key_set %}<div class="note warn">Photo analysis is not set up yet (no OpenRouter key on the server). Photos are kept and analysed once the key is set.</div>{% endif %}
+<p class="muted small">One item, a pack or a mixed lot per photo. Take as many as you like; they are analysed in the background and wait in <a href="/review">Review</a>. Nothing goes into stock before you accept it.</p>
+<label for="note">Note for the next photos (optional)</label>
+<input id="note" placeholder="e.g. all from box W-S2-B05, bag says 100 pcs">
+<div class="btns" style="margin-top:14px">
+  <label class="btn primary huge filebtn">📷 Take photo<input type="file" accept="image/*" capture="environment" data-upload="/api/intake" data-note="#note"></label>
+  <label class="btn huge filebtn">Choose from library<input type="file" accept="image/*" multiple data-upload="/api/intake" data-note="#note"></label>
+</div>
+<div class="queue" id="queue"></div>
+<p id="queue-status" class="small muted"></p>
+
+<details>
+  <summary>Photos that count well</summary>
+  <ul class="small">
+    <li>Few parts: lay them apart so none touch.</li>
+    <li>Many small parts: spread them on plain white paper, one layer, phone straight above.</li>
+    <li>Bags and reels: make the printed label readable; say if the pack was opened.</li>
+    <li>Filament and solder: weigh the spool instead; the item page can subtract the empty spool.</li>
+    <li>Chips and modules: a second close-up of the markings settles the part number.</li>
+    <li>Good light, no flash glare, fill the frame.</li>
+  </ul>
+</details>
+
+<h2>Recent photos</h2>
+<div class="queue" id="recent">
+{% for j in jobs %}
+  <a class="q" href="/review/{{ j.id }}"><img src="/photos/{{ j.uid }}/thumb.jpg" alt=""><span>{{ j.status.replace('_', ' ') }}{% if j.status == 'ready' %} · {{ j.n_pending }}{% endif %}</span></a>
+{% endfor %}
+</div>
+<p class="small muted">This month: {{ '%.2f'|format(usage.month_eur) }} € of {{ '%.2f'|format(usage.limit_eur) }} €{% if usage.avg_per_photo_eur %}, about {{ '%.3f'|format(usage.avg_per_photo_eur) }} € per photo{% endif %}.</p>
+{% endblock %}

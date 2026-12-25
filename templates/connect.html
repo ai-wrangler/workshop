@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Connect an AI · Workshop{% endblock %}
+{% block content %}
+<h1>Connect an AI</h1>
+<p>The Workshop connector lets Claude, ChatGPT and other AIs search your stock, check builds and, when you ask, change it.</p>
+<div class="copy"><input id="mcpurl" value="{{ MCP_URL }}" readonly><button class="btn" type="button" data-copy="#mcpurl">Copy</button></div>
+
+<h2>Claude (web, desktop, phone)</h2>
+<ol>
+  <li>Open claude.ai → <b>Settings → Connectors → Add custom connector</b>.</li>
+  <li>Name: <b>Workshop</b>. URL: the address above. Leave the OAuth fields empty. Click <b>Add</b>.</li>
+  <li>Click <b>Connect</b>. Your Workshop sign-in page opens, then a page that names the app asking for access. Check that it says <b>Claude</b> and returns to <b>claude.ai</b>, then click <b>Allow</b>.</li>
+  <li>In a chat, turn on Workshop in the tools menu. Try: “What do I already have for a battery-powered temperature logger with a display?”</li>
+</ol>
+
+<h2>ChatGPT</h2>
+<ol>
+  <li>Settings → <b>Apps &amp; Connectors → Advanced settings</b> → turn on <b>Developer mode</b>.</li>
+  <li>Back in Apps &amp; Connectors → <b>Create</b>. Name: <b>Workshop</b>, URL: the address above, Authentication: <b>OAuth</b>.</li>
+  <li>Sign in and allow on the Workshop page that names ChatGPT.</li>
+</ol>
+
+<h2>Claude Code and other tools (key)</h2>
+<p>Create a key in <a href="/settings#keys">Settings</a>, then on your PC:</p>
+<pre class="note mono small" style="white-space:pre-wrap">claude mcp add --transport http workshop {{ MCP_URL }} --header "Authorization: Bearer wsk_…"</pre>
+<p class="small muted">Claude Code can also use the OAuth sign-in: leave out the header and run <span class="mono">/mcp</span> to connect. Revoking a key in Settings stops it at once.</p>
+
+<h2>Photos in a chat</h2>
+<p class="small">A photo you send in a Claude or ChatGPT chat cannot be passed on to the connector. The AI adds what it sees, marks it “photo missing”, and gives you a link to add the photo here.</p>
+{% endblock %}

@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Review photo #{{ job.id }} · Workshop{% endblock %}
+{% block topright %}{% if next_job %}<a class="btn quiet" href="/review/{{ next_job }}">Next photo →</a>{% endif %}{% endblock %}
+{% block content %}
+{% set ratio = job.height / job.width %}
+{% set pending = job.candidates|selectattr('decision', 'equalto', 'pending')|list %}
+<div class="photo-wrap" id="photo">
+  <a href="/photos/{{ job.uid }}/original.jpg"><img src="/photos/{{ job.uid }}/large.jpg" alt="photo #{{ job.id }}"></a>
+  <svg viewBox="0 0 1000 {{ (1000 * ratio)|round(1) }}" aria-hidden="true">
+  {% for c in job.candidates if c.decision != 'merged' and c.decision != 'rejected' %}
+    {% set col = palette[loop.index0 % palette|length] %}
+    <g data-cand="{{ c.id }}">
+      {% if c.data.box %}<rect x="{{ c.data.box[0] }}" y="{{ c.data.box[1] * ratio }}" width="{{ c.data.box[2] - c.data.box[0] }}" height="{{ (c.data.box[3] - c.data.box[1]) * ratio }}" fill="none" stroke="{{ col }}" stroke-width="3" stroke-dasharray="10 6" rx="8"/>{% endif %}
+      {% for p in c.data.points %}
+        <circle class="mark" cx="{{ p[0] }}" cy="{{ p[1] * ratio }}" r="13" fill="{{ col }}"/>
+        {% if c.data.points|length <= 40 %}<text class="lbl" x="{{ p[0] }}" y="{{ p[1] * ratio + 7 }}" text-anchor="middle" style="font-size:18px">{{ loop.index }}</text>{% endif %}
+      {% endfor %}
+      {% if c.data.counts_disagree %}{% for p in c.data.opencv_centres %}<rect class="cv" data-cv x="{{ p[0] - 9 }}" y="{{ p[1] * ratio - 9 }}" width="18" height="18" style="display:none"/>{% endfor %}{% endif %}
+    </g>
+  {% endfor %}
+  </svg>
+</div>
+<p class="small muted">
+  Photo #{{ job.id }} · {{ job.created_at|when }}{% if job.model %} · {{ job.model }}{% endif %}{% if job.cost_eur %} · {{ '%.3f'|format(job.cost_eur) }} €{% endif %}
+  {% if job.result and job.result.second_looks %} · {{ job.result.second_looks }} close-up{{ 's' if job.result.second_looks != 1 }}{% endif %}
+</p>
+{% if job.status in ('queued', 'analysing') %}<div class="note" data-refresh="5">Being analysed… this page refreshes by itself.</div>{% endif %}
+{% if job.status == 'failed' %}<div class="note bad">Analysis failed: {{ job.error }}</div><form method="post" action="/review/{{ job.id }}/retry"><button class="btn wide">Try again</button></form>{% endif %}
+{% if job.status == 'paused_budget' %}<div class="note bad">{{ job.error }} <a href="/settings">Settings</a></div>{% endif %}
+{% if job.result and job.result.photo_quality and job.result.photo_quality != 'good' %}<div class="note warn">Photo looks {{ job.result.photo_quality.replace('_', ' ') }}. {{ job.result.photo_notes }}</div>
+{% elif job.result and job.result.photo_notes %}<p class="small muted">{{ job.result.photo_notes }}</p>{% endif %}
+{% if job.note %}<p class="small">Your note: {{ job.note }}</p>{% endif %}
+
+{% for c in job.candidates if c.decision != 'merged' %}
+{% set d = c.data %}
+{% set col = palette[loop.index0 % palette|length] %}
+<section class="card cand {{ 'done' if c.decision != 'pending' }}" id="c{{ c.id }}" style="--c: {{ col }}" data-cand="{{ c.id }}">
+{% if c.decision == 'accepted' %}
+  <b>✓ {{ d.name }}</b> · {{ d.quantity }} {{ d.unit }}
+  <div class="small">{{ {'new_item': 'Added as a new item', 'add_stock': 'Added as new stock', 'recount': 'Saved as a recount'}[c.mode] }} → <a href="/items/{{ c.result_item_id }}">open item</a></div>
+{% elif c.decision == 'rejected' %}
+  <span class="muted">Skipped: {{ d.name }}</span>
+{% else %}
+<form method="post" action="/review/candidates/{{ c.id }}/accept">
+  <input name="name" value="{{ d.name }}" aria-label="Name" style="font-weight:700;font-size:1.1rem">
+  {% if d.first_look_name %}<div class="small muted">First look said: {{ d.first_look_name }}</div>{% endif %}
+  <div style="margin-top:6px">
+    {% if d.identification == 'sure' %}<span class="pill ok">identified</span>{% elif d.identification == 'likely' %}<span class="pill">probably</span>{% else %}<span class="pill warn">not sure what this is</span>{% endif %}
+    <span class="pill">{{ {'individual': 'counted one by one', 'label': 'number from label', 'estimate': 'estimated', 'consumable': 'amount left estimated', 'hidden': 'partly hidden', 'lot': 'mixed lot'}.get(d.strategy, d.strategy) }}</span>
+  </div>
+  <div class="why">{{ d.reasoning }}{% if d.second_look_reasoning %}<br><span class="muted">Close-up: {{ d.second_look_reasoning }}</span>{% endif %}</div>
+
+  {% if d.counts_disagree %}
+  <div class="note warn"><b>{{ d.disagreement }}</b>
+    {% if d.opencv_centres %}<br><button type="button" class="btn quiet" data-toggle-cv="{{ c.id }}">Show segmentation marks</button>{% endif %}</div>
+  {% endif %}
+  {% if d.hidden_note %}<div class="note warn">Can't see: {{ d.hidden_note }}</div>{% endif %}
+  {% if d.better_photo %}<div class="note">To be sure: {{ d.better_photo }}</div>{% endif %}
+  {% if 'spread' in d.suggestions %}<div class="note">For a better count, take a new photo with these spread on plain paper, one layer.</div>{% endif %}
+  {% if 'weigh' in d.suggestions %}<div class="note">Or count by weight: accept, then on the item page use <b>Count by weight</b> (weigh 10, then all{% if d.unit == 'g' %}; subtract the empty spool{% endif %}).</div>{% endif %}
+
+  {% if d.label_text %}<p class="small">Label: <span class="mono">{{ d.label_text }}</span></p>{% endif %}
+  {% if d.ask_pack_opened %}
+  <label>Was this pack opened?</label>
+  <div class="seg">
+    <label><input type="radio" name="pack_opened" value="no" {{ 'checked' if d.pack_opened == false }}><span>No, sealed</span></label>
+    <label><input type="radio" name="pack_opened" value="yes" {{ 'checked' if d.pack_opened == true }}><span>Yes, opened</span></label>
+  </div>
+  {% endif %}
+
+  <label>How many</label>
+  <div class="stepper"><button type="button" data-step="-1">−</button><input name="quantity" inputmode="decimal" value="{{ d.quantity }}"><button type="button" data-step="1">+</button></div>
+  <div class="grid2" style="margin-top:8px">
+    <select name="unit" aria-label="Unit">{% for k, v in UNITS.items() %}<option value="{{ k }}" {{ 'selected' if d.unit == k }}>{{ v }}</option>{% endfor %}</select>
+    <select name="method" aria-label="How known">{% for k, v in QTY_METHODS.items() %}<option value="{{ k }}" {{ 'selected' if d.method == k }}>{{ v }}</option>{% endfor %}</select>
+  </div>
+  <div class="grid2"><div><label>Range low</label><input name="low" inputmode="decimal" value="{{ d.low if d.low is not none }}"></div><div><label>high</label><input name="high" inputmode="decimal" value="{{ d.high if d.high is not none }}"></div></div>
+
+  {% if c.matches %}
+  <h3>You may already have this</h3>
+  {% for m in c.matches %}
+    <label class="choice"><input type="radio" name="choice" value="add:{{ m.item_id }}" {{ 'checked' if c.mode == 'add_stock' and c.target_item_id == m.item_id }}>
+      <span>New stock: <b>add</b> to “{{ m.name }}” (now {{ m.quantity }} {{ m.unit }}, {{ m.location or 'no location' }})</span></label>
+    <label class="choice"><input type="radio" name="choice" value="recount:{{ m.item_id }}" {{ 'checked' if c.mode == 'recount' and c.target_item_id == m.item_id }}>
+      <span>Recount: <b>replace</b> {{ m.quantity }} with this number for “{{ m.name }}”</span></label>
+  {% endfor %}
+    <label class="choice"><input type="radio" name="choice" value="new" {{ 'checked' if c.mode == 'new_item' }}><span>It's a different item: add it separately</span></label>
+  {% else %}
+    <input type="hidden" name="choice" value="new">
+  {% endif %}
+
+  <label>Location</label>
+  <select name="location_id"><option value="">— none —</option>{% for l in locations %}<option value="{{ l.id }}" {{ 'selected' if d.location_id == l.id }}>{{ l.label }}</option>{% endfor %}</select>
+  <input name="new_location" placeholder="or a new label code, e.g. W-S2-B05" style="margin-top:8px" autocapitalize="characters" value="{{ d.new_location or '' }}">
+
+  <details>
+    <summary>Details, split, merge</summary>
+    <label>Other names (Latvian too)</label><input name="other_names" value="{{ (d.other_names or [])|join(', ') }}">
+    <div class="grid2">
+      <div><label>Category</label><select name="category">{% for k, v in CATEGORIES.items() %}<option value="{{ k }}" {{ 'selected' if d.category == k }}>{{ v }}</option>{% endfor %}</select></div>
+      <div><label>Kind</label><select name="kind">{% for k, v in KINDS.items() %}<option value="{{ k }}" {{ 'selected' if d.kind == k }}>{{ v }}</option>{% endfor %}</select></div>
+    </div>
+    <label>Part number (only if printed)</label><input name="part_number" value="{{ d.part_number }}">
+    {% if d.specs %}<table class="kv" style="margin-top:8px">{% for k, v in d.specs.items() %}<tr><td>{{ k }}</td><td>{{ v.value }}{% if v.source == 'general_knowledge' %} <span class="gk">· not read from the part</span>{% elif v.source == 'label' %} <span class="small muted">· from label</span>{% else %} <span class="small muted">· read from the part</span>{% endif %}</td></tr>{% endfor %}</table>{% endif %}
+    {% if d.kind == 'lot' or d.contents %}<label>Contents</label><textarea name="contents">{{ d.contents }}</textarea>{% endif %}
+    <label>Note</label><input name="notes" value="{{ d.notes }}">
+    {% if d.counts %}<p class="small muted">Counts: {% for k, v in d.counts.items() if v is not none %}{{ k.replace('_', ' ') }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+    <div class="btns">
+      <button class="btn" formaction="/review/candidates/{{ c.id }}/save">Save without accepting</button>
+    </div>
+    <label>Split off a number as a separate item</label>
+    <div class="search"><input name="split_qty" inputmode="decimal" placeholder="how many"><button class="btn" formaction="/review/candidates/{{ c.id }}/split">Split</button></div>
+    {% if pending|length > 1 %}
+    <label>Merge into another proposal</label>
+    <div class="search"><select name="merge_with">{% for o in pending if o.id != c.id %}<option value="{{ o.id }}">{{ o.data.name }}</option>{% endfor %}</select><button class="btn" formaction="/review/candidates/{{ c.id }}/merge">Merge</button></div>
+    {% endif %}
+  </details>
+
+  <div class="btns">
+    <button class="btn" formaction="/review/candidates/{{ c.id }}/reject" formnovalidate>Skip</button>
+    <button class="btn primary" type="submit">Accept</button>
+  </div>
+</form>
+{% endif %}
+</section>
+{% endfor %}
+
+{% if job.status in ('ready', 'done') %}
+<div class="btns">
+  <form method="post" action="/review/{{ job.id }}/add"><button class="btn wide">+ Add an item the AI missed</button></form>
+</div>
+{% endif %}
+<div class="btns">
+  {% if job.status not in ('done', 'discarded') %}<form method="post" action="/review/{{ job.id }}/discard"><button class="btn danger wide" data-confirm="Discard this photo? Nothing from it will be added.">Discard photo</button></form>{% endif %}
+  {% if job.status == 'ready' %}<form method="post" action="/review/{{ job.id }}/retry"><button class="btn wide" data-confirm="Analyse this photo again? Open proposals are replaced.">Analyse again</button></form>{% endif %}
+</div>
+{% if next_job %}<a class="btn primary huge" href="/review/{{ next_job }}">Next photo →</a>{% else %}<a class="btn huge" href="/review">Back to review list</a>{% endif %}
+{% endblock %}

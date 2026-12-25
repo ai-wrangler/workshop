@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Add item' if new else 'Edit ' ~ item.name }} · Workshop{% endblock %}
+{% block content %}
+<h1>{{ 'Add an item by hand' if new else 'Edit item' }}</h1>
+{% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+<form method="post" action="{{ '/items/new' if new else '/items/' ~ item.id ~ '/edit' }}">
+  <label>Name</label>
+  <input name="name" value="{{ item.name }}" required maxlength="200">
+  <label>Other names (also Latvian), comma separated</label>
+  <input name="aliases" value="{{ item.aliases|join(', ') }}" placeholder="e.g. temperatūras sensors, DS18B20">
+  <div class="grid2">
+    <div><label>Category</label><select name="category">{% for k, v in CATEGORIES.items() %}<option value="{{ k }}" {{ 'selected' if item.category == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div><label>Kind</label><select name="kind">{% for k, v in KINDS.items() %}<option value="{{ k }}" {{ 'selected' if item.kind == k }}>{{ v }}</option>{% endfor %}</select></div>
+  </div>
+  {% if new %}
+  <label>Quantity</label>
+  <div class="stepper"><button type="button" data-step="-1">−</button><input name="quantity" inputmode="decimal" value="{{ item.quantity|num }}"><button type="button" data-step="1">+</button></div>
+  <div class="grid2">
+    <div><label>Unit</label><select name="unit">{% for k, v in UNITS.items() %}<option value="{{ k }}" {{ 'selected' if item.unit == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div><label>How known</label><select name="qty_method">{% for k, v in QTY_METHODS.items() %}<option value="{{ k }}" {{ 'selected' if item.qty_method == k }}>{{ v }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="grid2"><div><label>If estimated: low</label><input name="qty_low" inputmode="decimal"></div><div><label>high</label><input name="qty_high" inputmode="decimal"></div></div>
+  {% else %}
+  <div class="grid2">
+    <div><label>Unit</label><select name="unit">{% for k, v in UNITS.items() %}<option value="{{ k }}" {{ 'selected' if item.unit == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div><label>Condition</label><select name="condition">{% for k, v in CONDITIONS.items() %}<option value="{{ k }}" {{ 'selected' if item.condition == k }}>{{ v }}</option>{% endfor %}</select></div>
+  </div>
+  <p class="small muted">Change quantities on the item page, so the history shows how the number is known.</p>
+  {% endif %}
+
+  <label>Location</label>
+  <select name="location_id"><option value="">— none —</option>{% for l in locations %}<option value="{{ l.id }}" {{ 'selected' if item.location_id == l.id }}>{{ l.label }}</option>{% endfor %}</select>
+  <input name="new_location" placeholder="or a new label code, e.g. W-S2-B05" style="margin-top:8px" autocapitalize="characters">
+  <input name="location_note" value="{{ item.location_note or '' }}" placeholder="where exactly (optional)" style="margin-top:8px">
+
+  <div class="grid2">
+    <div><label>Part number</label><input name="part_number" value="{{ item.part_number or '' }}"></div>
+    <div><label>Manufacturer</label><input name="manufacturer" value="{{ item.manufacturer or '' }}"></div>
+  </div>
+
+  <h2>Key specs</h2>
+  <p class="small muted">Voltage, current, interface, package, size, material… Mark where each value comes from.</p>
+  <div id="specs">
+  {% set specs = item.specs or {} %}
+  {% for k, v in specs.items() %}
+    <div class="grid3 specrow"><input name="spec_key_{{ loop.index0 }}" value="{{ k }}" placeholder="spec"><input name="spec_val_{{ loop.index0 }}" value="{{ v.value }}" placeholder="value">
+    <select name="spec_src_{{ loop.index0 }}">{% for sk, sv in SPEC_SOURCES.items() %}<option value="{{ sk }}" {{ 'selected' if v.source == sk }}>{{ sk.replace('_', ' ') }}</option>{% endfor %}</select></div>
+  {% endfor %}
+  {% for i in range(specs|length, specs|length + 3) %}
+    <div class="grid3 specrow"><input name="spec_key_{{ i }}" placeholder="spec"><input name="spec_val_{{ i }}" placeholder="value">
+    <select name="spec_src_{{ i }}">{% for sk, sv in SPEC_SOURCES.items() %}<option value="{{ sk }}" {{ 'selected' if sk == 'user' }}>{{ sk.replace('_', ' ') }}</option>{% endfor %}</select></div>
+  {% endfor %}
+  </div>
+
+  <details {{ 'open' if item.capabilities or item.kind in ('tool', 'machine') }}>
+    <summary>What it can do (tools and machines)</summary>
+    <p class="small muted">e.g. build_volume 220x220x250 mm, nozzle 0.4 mm, materials PLA/PETG, range 0-600 V</p>
+    {% set caps = item.capabilities or {} %}
+    {% for k, v in caps.items() %}
+      <div class="grid3"><input name="cap_key_{{ loop.index0 }}" value="{{ k }}"><input name="cap_val_{{ loop.index0 }}" value="{{ v.value }}">
+      <select name="cap_src_{{ loop.index0 }}">{% for sk, sv in SPEC_SOURCES.items() %}<option value="{{ sk }}" {{ 'selected' if v.source == sk }}>{{ sk.replace('_', ' ') }}</option>{% endfor %}</select></div>
+    {% endfor %}
+    {% for i in range(caps|length, caps|length + 3) %}
+      <div class="grid3"><input name="cap_key_{{ i }}" placeholder="capability"><input name="cap_val_{{ i }}" placeholder="value">
+      <select name="cap_src_{{ i }}">{% for sk, sv in SPEC_SOURCES.items() %}<option value="{{ sk }}" {{ 'selected' if sk == 'user' }}>{{ sk.replace('_', ' ') }}</option>{% endfor %}</select></div>
+    {% endfor %}
+  </details>
+
+  <label>Contents (for a mixed lot)</label>
+  <textarea name="contents">{{ item.contents or '' }}</textarea>
+  <div class="grid2">
+    <div><label>Shop</label><input name="shop" value="{{ item.shop or '' }}"></div>
+    <div><label>Price EUR</label><input name="price" inputmode="decimal" value="{{ item.price|num }}"></div>
+  </div>
+  <label>Price note</label><input name="price_note" value="{{ item.price_note or '' }}" placeholder="e.g. per pack of 100">
+  <div class="grid2">
+    <div><label>Weight per piece g</label><input name="unit_weight_g" inputmode="decimal" value="{{ item.unit_weight_g|num }}"></div>
+    <div><label>Empty spool / box g</label><input name="tare_grams" inputmode="decimal" value="{{ item.tare_grams|num }}"></div>
+  </div>
+  <label>Notes</label><textarea name="notes">{{ item.notes or '' }}</textarea>
+  {% if new %}<input type="hidden" name="condition" value="good">{% endif %}
+  <div class="btns">
+    <a class="btn" href="{{ '/items' if new else '/items/' ~ item.id }}">Cancel</a>
+    <button class="btn primary" type="submit">Save</button>
+  </div>
+</form>
+{% endblock %}

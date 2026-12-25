@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Allow access? · Workshop{% endblock %}
+{% block content %}
+<div class="consent">
+  <p class="muted">An app asks to use your Workshop</p>
+  <div class="card">
+    <div class="app">{{ client_name }}</div>
+    {% if client_uri %}<div class="muted small">{{ client_uri }}</div>{% endif %}
+    <p class="small">It will be sent back to <b class="mono">{{ redirect_host }}</b> after you decide.</p>
+    {% if loopback %}<div class="note warn">This app runs on a computer (it returns to <b>localhost</b>). Allow it only if you just started it yourself, for example Claude Code.</div>{% endif %}
+    <p>If you allow, it can:</p>
+    <ul>
+      <li>search and read everything in your Workshop, including photos</li>
+      <li>check builds against your stock</li>
+      <li>add items, change quantities, reserve parts and create projects when you ask it to</li>
+    </ul>
+    <p class="small muted">It can never delete anything permanently. Every change is in History and can be undone. You can remove its access any time in Settings.</p>
+    <p class="small muted">The app registered itself {{ registered|when }}.</p>
+  </div>
+  <form method="post" action="/oauth/consent">
+    <input type="hidden" name="req" value="{{ req }}">
+    <div class="btns">
+      <button class="btn" type="submit" name="decision" value="deny">Deny</button>
+      <button class="btn primary" type="submit" name="decision" value="allow">Allow</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

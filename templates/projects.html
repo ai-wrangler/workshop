@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Projects · Workshop{% endblock %}
+{% block content %}
+<h1>Projects</h1>
+<p class="muted small">Plan builds with a connected AI (it runs the build check against your stock), or create one here and reserve parts from each item page.</p>
+<form method="post" action="/projects" class="card">
+  <label>New project</label>
+  <input name="name" placeholder="e.g. Battery temperature logger" required>
+  <label>Description</label><input name="description" placeholder="optional">
+  <button class="btn primary wide" style="margin-top:12px">Create</button>
+</form>
+<ul class="list">
+{% for p in rows %}
+  <li><a class="row" href="/projects/{{ p.id }}"><span class="main"><span class="name">{{ p.name }}</span><span class="sub">{{ p.description }}</span></span>
+  <span class="qty"><span class="pill {{ 'ok' if p.status == 'done' else '' }}">{{ p.status }}</span><span class="of">{{ p.open_parts }} parts</span></span></a></li>
+{% else %}<li class="empty">No projects yet.</li>{% endfor %}
+</ul>
+<a class="small" href="/projects?archived={{ '' if archived else '1' }}">{{ 'Hide' if archived else 'Show' }} archived</a>
+{% endblock %}

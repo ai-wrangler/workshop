@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Locations · Workshop{% endblock %}
+{% block content %}
+<h1>Locations</h1>
+<div class="note small">
+  <b>Label codes:</b> <span class="mono">ROOM-S&lt;shelf&gt;-B&lt;box&gt;</span>, for example <span class="mono">W-S2-B05</span> =
+  Workshop, shelf 2, box 05. Rooms: W workshop, G garage, H home office, S storage. Without a box: <span class="mono">W-S3</span>.
+  Each location page has its own address (<span class="mono">{{ PUBLIC_URL }}/l/W-S2-B05</span>), so a QR code on the label opens the box contents.
+</div>
+<form method="post" action="/locations" class="card">
+  <label>New location code</label>
+  <input name="code" placeholder="W-S2-B05" autocapitalize="characters" required>
+  <label>Room name (optional)</label><input name="room" placeholder="taken from the code if empty">
+  <label>Note</label><input name="note" placeholder="e.g. blue Raaco drawer box">
+  <button class="btn primary wide" style="margin-top:12px">Create</button>
+</form>
+<ul class="list">
+{% for l in rows %}
+  <li><a class="row" href="/l/{{ l.code }}"><span class="main"><span class="name mono">{{ l.code }}</span><span class="sub">{{ l.label }}{% if l.note %} · {{ l.note }}{% endif %}</span></span><span class="qty"><span class="big">{{ l.item_count }}</span><span class="of">items</span></span></a></li>
+{% else %}<li class="empty">No locations yet.</li>{% endfor %}
+</ul>
+{% endblock %}

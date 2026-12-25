@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="mono">{{ loc.code }}</h1>
+<p class="muted">{{ loc.label }}{% if loc.note %} · {{ loc.note }}{% endif %}</p>
+<ul class="list">
+{% for r in rows %}
+  <li><a class="row" href="/items/{{ r.id }}">
+    {% if r.photo_uid %}<img class="thumb" src="/photos/{{ r.photo_uid }}/thumb.jpg" alt="" loading="lazy">{% else %}<span class="thumb">no photo</span>{% endif %}
+    <span class="main"><span class="name">{{ r.name }}</span><span class="sure {{ r.certainty.level }}">{{ r.certainty.text }}</span></span>
+    <span class="qty"><span class="big">{{ r.free|num }}</span><span class="of">{{ r.unit }} free</span></span></a></li>
+{% else %}<li class="empty">Nothing recorded here yet.</li>{% endfor %}
+</ul>
+{% endblock %}

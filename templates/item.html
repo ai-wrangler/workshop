@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }} · Workshop{% endblock %}
+{% block topright %}<a class="btn quiet" href="/items/{{ item.id }}/edit">Edit</a>{% endblock %}
+{% block content %}
+<h1>{{ item.name }}</h1>
+{% if item.aliases %}<p class="muted small">Also: {{ item.aliases|join(', ') }}</p>{% endif %}
+{% if item.archived %}<div class="note warn">Archived{% if item.archived_reason %}: {{ item.archived_reason }}{% endif %}.</div>{% endif %}
+
+{% if photos %}
+<div class="photos">{% for p in photos %}<a href="/photos/{{ p.uid }}/large.jpg"><img src="/photos/{{ p.uid }}/medium.jpg" alt="photo of {{ item.name }}"></a>{% endfor %}</div>
+{% else %}
+<div class="note warn">No photo yet. <a href="/items/{{ item.id }}/photo">Add a photo</a></div>
+{% endif %}
+{% if photos %}<p><a class="small" href="/items/{{ item.id }}/photo">Add another photo</a></p>{% endif %}
+
+<div class="card">
+  <div class="grid2">
+    <div><div class="muted small">Free to use</div><div style="font-size:2rem;font-weight:700">{{ item.free|num }} <span style="font-size:1rem">{{ item.unit }}</span></div></div>
+    <div><div class="muted small">In total</div><div style="font-size:2rem;font-weight:700;color:var(--muted)">{{ item.quantity|num }}</div>
+      {% if item.qty_low is not none %}<div class="small muted">range {{ item.qty_low|num }}–{{ item.qty_high|num }}</div>{% endif %}</div>
+  </div>
+  <p><span class="sure {{ item.certainty.level }}">{{ item.certainty.level }} certainty</span> <span class="small">{{ item.certainty.text }}</span></p>
+  {% if item.qty_note %}<p class="small muted">{{ item.qty_note }}</p>{% endif %}
+  <p class="small">📍 {{ item.location or 'No location yet' }}</p>
+
+  <details>
+    <summary>Change quantity</summary>
+    <form method="post" action="/items/{{ item.id }}/quantity">
+      <label>Amount</label>
+      <div class="stepper"><button type="button" data-step="-1">−</button><input name="amount" inputmode="decimal" value="1"><button type="button" data-step="1">+</button></div>
+      <div class="btns">
+        <button class="btn" name="mode" value="add">Add new stock</button>
+        <button class="btn" name="mode" value="remove">Used / gone</button>
+      </div>
+    </form>
+    <form method="post" action="/items/{{ item.id }}/quantity">
+      <h3>Recount (replaces the number)</h3>
+      <div class="stepper"><button type="button" data-step="-1">−</button><input name="amount" inputmode="decimal" value="{{ item.quantity|num }}"><button type="button" data-step="1">+</button></div>
+      <label>How do you know?</label>
+      <select name="method">{% for k, v in QTY_METHODS.items() %}<option value="{{ k }}" {{ 'selected' if k == 'counted' }}>{{ v }}</option>{% endfor %}</select>
+      <div class="grid2"><div><label>If estimated: low</label><input name="low" inputmode="decimal"></div><div><label>high</label><input name="high" inputmode="decimal"></div></div>
+      <label>Note</label><input name="note" placeholder="optional">
+      <button class="btn primary wide" name="mode" value="set" style="margin-top:12px">Save recount</button>
+    </form>
+  </details>
+
+  <details>
+    <summary>Count by weight</summary>
+    <form method="post" action="/items/{{ item.id }}/weigh">
+      {% if item.unit == 'g' %}
+        <p class="small">Weigh the spool or container, then subtract the empty spool.</p>
+        <div class="grid2"><div><label>Total grams</label><input name="total_grams" inputmode="decimal" required></div>
+        <div><label>Empty spool / container g</label><input name="tare" inputmode="decimal" value="{{ item.tare_grams|num }}"></div></div>
+      {% else %}
+        <p class="small">Weigh 10 pieces, then all of them. Subtract the bag or box if you weighed it too.</p>
+        <div class="grid2"><div><label>Pieces weighed</label><input name="sample_count" inputmode="numeric" value="10"></div>
+        <div><label>Their weight g</label><input name="sample_grams" inputmode="decimal" required></div></div>
+        <div class="grid2"><div><label>All of them g</label><input name="total_grams" inputmode="decimal" required></div>
+        <div><label>Container g</label><input name="tare" inputmode="decimal"></div></div>
+      {% endif %}
+      <button class="btn primary wide" style="margin-top:12px">Count</button>
+    </form>
+  </details>
+
+  <details>
+    <summary>Reserve, build in, lend or mark broken</summary>
+    <form method="post" action="/items/{{ item.id }}/allocate">
+      <label>What</label>
+      <select name="status">{% for k, v in ALLOCATION_STATUSES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+      <label>How many</label>
+      <div class="stepper"><button type="button" data-step="-1">−</button><input name="quantity" inputmode="decimal" value="1"><button type="button" data-step="1">+</button></div>
+      <label>Project</label>
+      <select name="project_id"><option value="">— none —</option>{% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+      <label>Note</label><input name="note" placeholder="built into what, lent to whom…">
+      <button class="btn primary wide" style="margin-top:12px">Save</button>
+    </form>
+  </details>
+</div>
+
+{% if allocations %}
+<h2>Not free</h2>
+{% for a in allocations %}
+<div class="card">
+  <b>{{ a.quantity|num }} {{ item.unit }} {{ ALLOCATION_STATUSES.get(a.status, a.status) }}</b>
+  {% if a.project_name %} · <a href="/projects/{{ a.project_id }}">{{ a.project_name }}</a>{% endif %}
+  {% if a.note %}<div class="small muted">{{ a.note }}</div>{% endif %}
+  <div class="small muted">since {{ a.created_at|when }}</div>
+  <form method="post" action="/allocations/{{ a.id }}/close" class="btns">
+    <input type="hidden" name="back_to" value="/items/{{ item.id }}">
+    {% if a.status == 'reserved' %}<button class="btn" name="status" value="built_in">Used in project</button>{% endif %}
+    <button class="btn" name="status" value="returned">Back to free stock</button>
+    {% if item.kind == 'supply' or item.unit != 'pcs' %}<button class="btn" name="status" value="consumed">Used up</button>{% endif %}
+  </form>
+</div>
+{% endfor %}
+{% endif %}
+
+<h2>Details</h2>
+<table class="kv">
+  <tr><td>Category</td><td>{{ CATEGORIES.get(item.category, item.category) }} · {{ KINDS.get(item.kind, item.kind) }}</td></tr>
+  {% if item.part_number %}<tr><td>Part number</td><td class="mono">{{ item.part_number }}</td></tr>{% endif %}
+  {% if item.manufacturer %}<tr><td>Manufacturer</td><td>{{ item.manufacturer }}</td></tr>{% endif %}
+  <tr><td>Condition</td><td>{{ CONDITIONS.get(item.condition, item.condition) }}</td></tr>
+  {% for k, v in item.specs.items() %}<tr><td>{{ k.replace('_', ' ') }}</td><td>{{ v.value }}{% if v.source == 'general_knowledge' %} <span class="gk">· not read from the part</span>{% elif v.source == 'label' %} <span class="small muted">· from label</span>{% endif %}</td></tr>{% endfor %}
+  {% for k, v in item.capabilities.items() %}<tr><td>{{ k.replace('_', ' ') }} (can do)</td><td>{{ v.value }}{% if v.source == 'general_knowledge' %} <span class="gk">· not read from the machine</span>{% endif %}</td></tr>{% endfor %}
+  {% if item.contents %}<tr><td>Contents</td><td>{{ item.contents }}</td></tr>{% endif %}
+  {% if item.shop or item.price is not none %}<tr><td>Bought</td><td>{{ item.shop }}{% if item.price is not none %} · {{ item.price|num }} EUR {{ item.price_note }}{% endif %}</td></tr>{% endif %}
+  {% if item.unit_weight_g %}<tr><td>Weight per piece</td><td>{{ item.unit_weight_g|num }} g</td></tr>{% endif %}
+  {% if item.tare_grams %}<tr><td>Empty spool / container</td><td>{{ item.tare_grams|num }} g</td></tr>{% endif %}
+  {% if item.notes %}<tr><td>Notes</td><td>{{ item.notes }}</td></tr>{% endif %}
+</table>
+
+<h2>History</h2>
+{% for h in history %}
+<div class="hist {{ 'undone' if h.undone_by }}">
+  <div>{{ h.summary }}</div>
+  <div class="who">{{ h.at|when }} · {{ h.actor|actor }}</div>
+  {% if not h.undone_by and h.action != 'undo' and h.action != 'photo' %}
+  <form method="post" action="/history/{{ h.id }}/undo" class="inline"><input type="hidden" name="back_to" value="/items/{{ item.id }}"><button class="btn quiet small" data-confirm="Undo this change?">Undo</button></form>
+  {% endif %}
+</div>
+{% endfor %}
+
+<h2>Archive</h2>
+<form method="post" action="/items/{{ item.id }}/archive">
+  {% if item.archived %}
+    <button class="btn wide" name="restore" value="1">Restore this item</button>
+  {% else %}
+    <input name="reason" placeholder="Why (used up, sold, thrown away…)">
+    <button class="btn danger wide" style="margin-top:10px" data-confirm="Archive this item? It stays in history and can be restored.">Archive</button>
+  {% endif %}
+</form>
+{% endblock %}

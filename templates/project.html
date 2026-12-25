@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }} · Workshop{% endblock %}
+{% block content %}
+<h1>{{ p.name }}</h1>
+<form method="post" action="/projects/{{ p.id }}" class="card">
+  <label>Status</label>
+  <div class="seg">{% for s in ['planning', 'building', 'done', 'archived'] %}<label><input type="radio" name="status" value="{{ s }}" {{ 'checked' if p.status == s }}><span>{{ s }}</span></label>{% endfor %}</div>
+  <label>Description</label><textarea name="description">{{ p.description }}</textarea>
+  <label>Notes</label><textarea name="notes">{{ p.notes }}</textarea>
+  <button class="btn primary wide" style="margin-top:12px">Save</button>
+</form>
+
+<h2>Parts</h2>
+{% for a in p.parts %}
+<div class="card {{ 'done' if a.closed_at }}">
+  <a href="/items/{{ a.item_id }}"><b>{{ a.item_name }}</b></a> · {{ a.quantity|num }} {{ a.unit }}
+  <span class="pill {{ 'ok' if a.status == 'built_in' else 'warn' if a.status == 'reserved' else '' }}">{{ ALLOCATION_STATUSES.get(a.status, a.status) }}</span>
+  {% if a.note %}<div class="small muted">{{ a.note }}</div>{% endif %}
+  {% if not a.closed_at %}
+  <form method="post" action="/allocations/{{ a.id }}/close" class="btns">
+    <input type="hidden" name="back_to" value="/projects/{{ p.id }}">
+    {% if a.status == 'reserved' %}<button class="btn" name="status" value="built_in">Used (built in)</button><button class="btn" name="status" value="consumed">Used up</button>{% endif %}
+    <button class="btn" name="status" value="returned">Return to stock</button>
+  </form>
+  {% endif %}
+</div>
+{% else %}<p class="empty">No parts yet. Open an item and choose “Reserve” to add it to this project.</p>{% endfor %}
+
+{% if p.build_list %}
+<h2>Saved build list</h2>
+<table class="data"><tr><th>Needed</th><th>Qty</th><th>Must have</th></tr>
+{% for l in p.build_list %}<tr><td>{{ l.name }}</td><td>{{ l.quantity|num }} {{ l.unit }}</td><td class="small">{% for k, v in (l.must_have or {}).items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>{% endfor %}
+</table>
+{% endif %}
+{% endblock %}

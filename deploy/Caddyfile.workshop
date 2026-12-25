@@ -1,0 +1,8 @@
+# Site block added to /etc/caddy/Caddyfile on the server (the other sites there are left unchanged).
+workshop.viitols.lv {
+	encode zstd gzip
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy 127.0.0.1:18100
+}

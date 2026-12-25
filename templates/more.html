@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>More</h1>
+<ul class="list">
+  <li><a class="row" href="/locations"><span class="main"><span class="name">Locations and label codes</span><span class="sub">Rooms, shelves, boxes</span></span></a></li>
+  <li><a class="row" href="/history"><span class="main"><span class="name">History</span><span class="sub">Every change, who made it, undo</span></span></a></li>
+  <li><a class="row" href="/connect"><span class="main"><span class="name">Connect an AI</span><span class="sub">Claude, ChatGPT, Claude Code and others</span></span></a></li>
+  <li><a class="row" href="/settings"><span class="main"><span class="name">Settings</span><span class="sub">AI model and cost limit, keys, connected apps, backups</span></span></a></li>
+  <li><a class="row" href="/export.xlsx"><span class="main"><span class="name">Export to spreadsheet</span><span class="sub">Everything as an .xlsx file</span></span></a></li>
+</ul>
+<form method="post" action="/logout"><button class="btn wide" style="margin-top:20px">Sign out on this device</button></form>
+{% endblock %}
