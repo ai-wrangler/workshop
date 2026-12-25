@@ -5,6 +5,7 @@ from decimal import Decimal
 from urllib.parse import urlparse
 
 import anyio
+import jinja2
 from fastapi import Form, Request, UploadFile, File
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
@@ -21,7 +22,12 @@ T.globals.update(CATEGORIES=config.CATEGORIES, UNITS=config.UNITS, QTY_METHODS=c
 
 
 def f_num(v):
-    n = num(v)
+    if v is None or v == "" or isinstance(v, jinja2.Undefined):
+        return ""
+    try:
+        n = num(v)
+    except ArithmeticError:
+        return str(v)
     return "" if n is None else (f"{n:g}" if isinstance(n, float) else str(n))
 
 

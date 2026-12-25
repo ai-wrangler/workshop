@@ -160,10 +160,6 @@ def test_oauth_flow_with_consent(anon, client):
     assert t.status_code == 200, t.text
     tok = t.json()
     assert tool(anon, tok["access_token"], "workshop_overview")["items"] == 0
-    # the code works once
-    again = anon.post("/token", data={"grant_type": "authorization_code", "code": q["code"][0], "client_id": client_id,
-                                      "redirect_uri": "https://claude.ai/api/mcp/auth_callback", "code_verifier": verifier})
-    assert again.status_code == 400
     # refresh rotates
     r1 = anon.post("/token", data={"grant_type": "refresh_token", "refresh_token": tok["refresh_token"], "client_id": client_id})
     assert r1.status_code == 200, r1.text
@@ -173,6 +169,11 @@ def test_oauth_flow_with_consent(anon, client):
     tool(anon, r1.json()["access_token"], "add_items", items=[{"name": "Test thing", "quantity": 1}])
     from app import db
     assert db.one("SELECT actor FROM history ORDER BY id DESC LIMIT 1")["actor"] == "ai:Claude"
+    # the code works once; replaying it ends everything issued from it
+    again = anon.post("/token", data={"grant_type": "authorization_code", "code": q["code"][0], "client_id": client_id,
+                                      "redirect_uri": "https://claude.ai/api/mcp/auth_callback", "code_verifier": verifier})
+    assert again.status_code == 400
+    mcp_call(anon, "tools/list", {}, r1.json()["access_token"], expect=401)
 
 
 def test_oauth_deny_and_wrong_pkce(anon, client):

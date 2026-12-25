@@ -1,0 +1,77 @@
+# Workshop – one-page guide
+
+**App:** https://workshop.viitols.lv · **Connector:** https://workshop.viitols.lv/mcp · **Server:** `ssh root@164.68.121.237`, files in `/opt/workshop`
+
+## Photos that count well
+- **One subject per photo:** one item, one pack or one mixed box. Fill the frame, good light, no flash glare.
+- **Few parts:** lay them apart so none touch. They are counted one by one and each is marked on the photo.
+- **Many small parts** (resistors, screws, headers): spread them in **one layer on plain white paper**, phone straight above. Then two counts are made (AI close-up + image segmentation); if they differ you see both.
+- **Bags, reels, tubes:** make the printed label readable. Answer "was it opened?" on the review screen.
+- **Filament, solder, glue:** weigh instead. On the item page: *Count by weight* subtracts the empty spool.
+- **Lots of identical small parts in a bag:** *Count by weight*: weigh 10, then all of them.
+- **Chips and modules:** add a close-up of the markings; the AI never invents part numbers.
+- **A jar of mixed screws:** keep it as one "mixed lot" with a contents list. Don't sort it for the app.
+- Counting by AI is reliable up to about 20–30 clearly separate parts. Above that, treat the number as an estimate.
+
+## Every day
+- **Add:** *Add* → *Take photo* (repeat; uploads run in the background) → *Review* → check number, location → *Accept*.
+- **Already have it?** The review asks: *add as new stock* or *recount (replace)*.
+- **Not free:** reserve for a project, *built in*, *lent* or *broken*: they stay listed but never count as free.
+- **Undo:** item page → History → *Undo*, or *More → History* for everything (me / photo analysis / each AI).
+- **Labels:** `W-S2-B05` = room W, shelf 2, box 05. Page for each box: `https://workshop.viitols.lv/l/W-S2-B05` (put that in a QR code on the label).
+- **Spreadsheet:** *More → Export to spreadsheet*.
+- **AI cost:** *Settings* shows per photo and per month; the monthly limit (start 20 €) pauses analysis when reached.
+
+## Secrets (only on the server, never in a chat)
+```
+ssh root@164.68.121.237
+workshop-set-secret OPENROUTER_API_KEY                 # paste key, nothing is shown, app restarts
+cd /opt/workshop && docker compose exec app python -m app.cli set-password
+```
+Personal keys for Claude Code: *Settings → Personal access keys* (shown once; *Revoke* stops it at once).
+
+## Backup
+- Every night at 03:30: database dump + photo snapshot in `/opt/workshop/backups` (14 days) and a copy on
+  Google Drive in folder `workshop-backup` (database dumps 14 days; photos mirrored, replaced files kept 14 days).
+- Status: *Settings → Backups*. Run now: `systemctl start workshop-backup.service`, log: `journalctl -u workshop-backup -n 50`.
+- Google Drive connection (once): see "Connect Google Drive" below.
+
+## Restore
+Test first (touches nothing live): `/opt/workshop/src/deploy/restore-test.sh`
+
+Real restore (replaces the live data with a backup):
+```
+cd /opt/workshop
+docker compose stop app
+docker compose exec -T db dropdb -U workshop workshop
+docker compose exec -T db createdb -U workshop workshop
+docker compose exec -T db pg_restore -U workshop -d workshop --no-owner < backups/db/workshop-YYYY-MM-DD.dump
+rsync -a --delete backups/photos/YYYY-MM-DD/ data/photos/
+docker compose start app
+```
+From Google Drive (server lost): set up a new server with the update steps below, then copy back with
+`docker run --rm -v /opt/workshop/rclone:/config/rclone -v /opt/workshop/backups:/b rclone/rclone:1.69 copy gdrive:workshop-backup/db /b/db`
+and `... copy gdrive:workshop-backup/photos /opt/workshop/data/photos`, then restore as above.
+
+## Update
+On the Windows PC, in the repository folder (`git pull` first if you changed it elsewhere):
+```
+.\deploy\deploy.ps1          # runs all tests on the server; deploys only if they pass
+```
+The previous version stays in `/opt/workshop/src.old`. Roll back: `cd /opt/workshop && rm -rf src && mv src.old src && docker compose up -d --build`.
+
+## Connect Google Drive (once)
+1. On the server: `docker run --rm -it -v /opt/workshop/rclone:/config/rclone rclone/rclone:1.69 config`
+   → `n` (new remote) → name `gdrive` → storage `drive` → client id and secret: Enter → scope `drive.file`
+   (rclone sees only the files it creates) → service account: Enter → advanced config: `n` →
+   "Use web browser to automatically authenticate?": `n`. rclone now prints a command `rclone authorize "drive" "…"`.
+2. On the Windows PC: `winget install Rclone.Rclone`, then run exactly that printed command. A browser opens; sign in
+   with the Google account that has the 5 TB and allow. The PC terminal prints a token.
+3. Paste the token into the server terminal → shared drive: `n` → keep: `y` → quit: `q`.
+4. `systemctl start workshop-backup.service` and check that *Settings → Backups* says "Google Drive".
+
+## Connect an AI
+- **Claude:** Settings → Connectors → *Add custom connector* → name `Workshop`, URL `https://workshop.viitols.lv/mcp` → *Connect* → sign in → check the page says **Claude** → *Allow*.
+- **ChatGPT:** Settings → Apps & Connectors → Advanced → *Developer mode* on → *Create* → name `Workshop`, URL as above, OAuth → sign in → *Allow*.
+- **Claude Code:** `claude mcp add --transport http workshop https://workshop.viitols.lv/mcp --header "Authorization: Bearer wsk_…"`
+- Remove an app: *Settings → Connected apps → Remove access*.

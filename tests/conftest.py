@@ -66,7 +66,7 @@ def mcp_call(c, method, params, token=None, expect=200):
     return r.json()["result"] if expect == 200 else r
 
 
-def tool(c, token, name, **args):
-    res = mcp_call(c, "tools/call", {"name": name, "arguments": args}, token)
+def tool(c, token, tool_name, **args):
+    res = mcp_call(c, "tools/call", {"name": tool_name, "arguments": args}, token)
     assert not res.get("isError"), res
     return json.loads(res["content"][0]["text"])
