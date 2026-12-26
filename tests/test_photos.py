@@ -225,11 +225,11 @@ def test_multi_photo_same_item_intake(client, monkeypatch):
     job_id = r.json()["job_id"]
     assert len(intake.job_photos(job_id)) == 2
 
-    seen = {}
+    calls = []
     def fake_call(model, system, text, image_jpeg, job_id=None, purpose="analyse", max_tokens=0):
-        seen["is_list"] = isinstance(image_jpeg, list)
-        seen["count"] = len(image_jpeg) if isinstance(image_jpeg, list) else 1
-        seen["text"] = text
+        calls.append((purpose, isinstance(image_jpeg, list), len(image_jpeg) if isinstance(image_jpeg, list) else 1, text))
+        if purpose == "second_look":
+            return {"count": 1070, "label_text": "1070PCS", "identification": "sure", "reasoning": "Confirmed label."}, Decimal("0.001")
         return {
             "items": [{
                 "name": "Insulated wire ferrule assortment", "category": "cables", "kind": "lot",
@@ -244,7 +244,8 @@ def test_multi_photo_same_item_intake(client, monkeypatch):
 
     monkeypatch.setattr(vision, "call_model", fake_call)
     worker.process(worker._claim())
-    assert seen["is_list"] is True and seen["count"] == 2 and "2 photos together" in seen["text"]
+    assert calls[0][0] == "analyse" and calls[0][1] is True and calls[0][2] == 2 and "2 photos together" in calls[0][3]
+    assert len(calls) == 2 and calls[1][0] == "second_look" and calls[1][1] is False
 
     page = client.get(f"/review/{job_id}")
     assert page.status_code == 200 and "Photo 1 of 2" in page.text and "Photo 2 of 2" in page.text
