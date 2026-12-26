@@ -134,6 +134,9 @@ def test_budget_pauses_analysis(client, monkeypatch):
 
 
 def test_box_clamping_and_dict_specs():
+    from app import config
+    assert config.DEFAULT_SETTINGS["vision_model"] == "qwen/qwen4-35b-a3b"
+    assert vision._parse_json("<think>counting {1, 2}</think>\n```json\n{\"items\": []}\n```") == {"items": []}
     assert vision._box_list({"x0": 900, "y0": 1200, "x1": 100, "y1": -20}) == [100.0, 0.0, 900.0, 1000.0]
     cand = intake.candidate_from_ai({
         "name": "BME280 module",

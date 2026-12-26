@@ -10,8 +10,8 @@ import sys
 from . import auth, config, db, vision
 
 DEFAULT_BENCHMARK_MODELS = [
+    "qwen/qwen4-35b-a3b",
     "google/gemini-4-hydrogen",
-    "anthropic/claude-sonnet-5.6",
     "qwen/qwen4-max",
 ]
 

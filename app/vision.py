@@ -88,8 +88,8 @@ Answer with JSON only:
 
 
 def _parse_json(text):
-    text = (text or "").strip()
-    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S)
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S | re.I).strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S).strip()
     try:
         return json.loads(text)
     except ValueError:
@@ -113,7 +113,7 @@ def _price(model):
     return _price_cache.get(model, (0.0, 0.0))
 
 
-def call_model(model, system, text, image_jpeg, job_id=None, purpose="analyse", max_tokens=6000):
+def call_model(model, system, text, image_jpeg, job_id=None, purpose="analyse", max_tokens=16384):
     """One chat call with one image. Returns (parsed JSON, cost in EUR)."""
     if not config.OPENROUTER_API_KEY:
         raise VisionError("No OpenRouter key is set on the server. See the guide: deploy/set-secret.sh OPENROUTER_API_KEY")
@@ -139,6 +139,9 @@ def call_model(model, system, text, image_jpeg, job_id=None, purpose="analyse", 
             r = httpx.post(API, json=body, headers=headers, timeout=180)
             if r.status_code == 400 and "response_format" in r.text and "response_format" in body:
                 body.pop("response_format")          # some models refuse json mode; the prompt still asks for JSON
+                continue
+            if r.status_code == 400 and "max_tokens" in r.text and body.get("max_tokens", 0) > 4096:
+                body["max_tokens"] = 4096
                 continue
             if r.status_code in (429, 500, 502, 503, 504):
                 last_error = f"OpenRouter answered {r.status_code}"
@@ -261,7 +264,7 @@ def analyse(photo, model, job_id=None, note="", second_look=True, opencv=True, p
                                                 low=it.get("low"), high=it.get("high"), strategy=it.get("strategy"),
                                                 reasoning=it.get("reasoning"))
                     second, second_eur = call_model(model, "You check details in close-up photos. JSON only.", prompt,
-                                                    photos.jpeg_bytes(region, max_side=2048), job_id, second_purpose, 3000)
+                                                    photos.jpeg_bytes(region, max_side=2048), job_id, second_purpose, 12288)
                     total_eur += Decimal(str(second_eur or 0))
                     _merge_second_look(it, second, px_box, img.size)
                 except VisionError as e:

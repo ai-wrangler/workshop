@@ -12,10 +12,10 @@ log = logging.getLogger("uvicorn.error")
 
 # Shown as suggestions in Settings. Prices: USD per million tokens (input / output), OpenRouter, 25 Dec 2026.
 SUGGESTED_MODELS = [
-    {"id": "google/gemini-4-hydrogen", "note": "default; good at pointing to objects", "price": "1.50 / 7.50"},
+    {"id": "qwen/qwen4-35b-a3b", "note": "default; fast and very cheap", "price": "0.02 / 0.15"},
+    {"id": "qwen/qwen4-max", "note": "larger Qwen4 vision model", "price": "1.43 / 4.28"},
+    {"id": "google/gemini-4-hydrogen", "note": "good at pointing to objects", "price": "1.50 / 7.50"},
     {"id": "anthropic/claude-sonnet-5.6", "note": "careful reading of labels", "price": "2.00 / 10.00"},
-    {"id": "qwen/qwen4-max", "note": "made for locating objects", "price": "1.43 / 4.28"},
-    {"id": "qwen/qwen4-35b-a3b", "note": "very cheap", "price": "0.02 / 0.15"},
 ]
 
 

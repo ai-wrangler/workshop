@@ -21,7 +21,7 @@ CURRENCY = "EUR"
 
 # Defaults for settings that I can change in the app (stored in the settings table).
 DEFAULT_SETTINGS = {
-    "vision_model": "google/gemini-4-hydrogen",
+    "vision_model": "qwen/qwen4-35b-a3b",
     "monthly_limit_eur": 20,
     "usd_to_eur": 0.92,            # replaced daily by the ECB rate when reachable
     "second_look": True,           # re-check crops from the full-size original
