@@ -61,13 +61,11 @@ On the Windows PC, in the repository folder (`git pull` first if you changed it 
 The previous version stays in `/opt/workshop/src.old`. Roll back: `cd /opt/workshop && rm -rf src && mv src.old src && docker compose up -d --build`.
 
 ## Connect Google Drive (once)
-1. On the server: `docker run --rm -it -v /opt/workshop/rclone:/config/rclone rclone/rclone:1.69 config`
-   → `n` (new remote) → name `gdrive` → storage `drive` → client id and secret: Enter → scope `drive.file`
-   (rclone sees only the files it creates) → service account: Enter → advanced config: `n` →
-   "Use web browser to automatically authenticate?": `n`. rclone now prints a command `rclone authorize "drive" "…"`.
-2. On the Windows PC: `winget install Rclone.Rclone`, then run exactly that printed command. A browser opens; sign in
-   with the Google account that has the 5 TB and allow. The PC terminal prints a token.
-3. Paste the token into the server terminal → shared drive: `n` → keep: `y` → quit: `q`.
+1. From your Windows PC, open an SSH session with port `53682` forwarded:
+   `ssh -L 53682:127.0.0.1:53682 -i $HOME\.ssh\contabo_crewai root@164.68.121.237`
+2. On the server, run (`>/dev/null` keeps the auth link visible while hiding the saved token stanza):
+   `docker run --rm -it --network host -v /opt/workshop/rclone:/config/rclone rclone/rclone:1.69 config create gdrive drive scope=drive.file >/dev/null`
+3. Open the `http://127.0.0.1:53682/auth?state=…` link in Chrome on your PC, sign in to Google and click **Allow** (`drive.file` scope limits rclone to files it creates itself).
 4. `systemctl start workshop-backup.service` and check that *Settings → Backups* says "Google Drive".
 
 ## Connect an AI
