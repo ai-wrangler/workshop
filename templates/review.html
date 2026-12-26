@@ -2,12 +2,16 @@
 {% block title %}Review photo #{{ job.id }} · Workshop{% endblock %}
 {% block topright %}{% if next_job %}<a class="btn quiet" href="/review/{{ next_job }}">Next photo →</a>{% endif %}{% endblock %}
 {% block content %}
-{% set ratio = job.height / job.width %}
 {% set pending = job.candidates|selectattr('decision', 'equalto', 'pending')|list %}
-<div class="photo-wrap" id="photo">
-  <a href="/photos/{{ job.uid }}/original.jpg"><img src="/photos/{{ job.uid }}/large.jpg" alt="photo #{{ job.id }}"></a>
+{% set job_photos = job.photos or [{'uid': job.uid, 'width': job.width, 'height': job.height}] %}
+{% for ph in job_photos %}
+{% set p_idx = loop.index %}
+{% set ratio = ph.height / ph.width %}
+<div class="photo-wrap" id="photo{{ '' if loop.first else '-' ~ p_idx }}" style="{{ 'margin-top:10px' if not loop.first }}">
+  {% if job_photos|length > 1 %}<span class="photo-badge">Photo {{ p_idx }} of {{ job_photos|length }}</span>{% endif %}
+  <a href="/photos/{{ ph.uid }}/original.jpg"><img src="/photos/{{ ph.uid }}/large.jpg" alt="photo #{{ job.id }} ({{ p_idx }})"></a>
   <svg viewBox="0 0 1000 {{ (1000 * ratio)|round(1) }}" aria-hidden="true">
-  {% for c in job.candidates if c.decision != 'merged' and c.decision != 'rejected' %}
+  {% for c in job.candidates if c.decision != 'merged' and c.decision != 'rejected' and (c.data.photo_index or 1) == p_idx %}
     {% set col = palette[loop.index0 % palette|length] %}
     <g data-cand="{{ c.id }}">
       {% if c.data.box %}<rect x="{{ c.data.box[0] }}" y="{{ c.data.box[1] * ratio }}" width="{{ c.data.box[2] - c.data.box[0] }}" height="{{ (c.data.box[3] - c.data.box[1]) * ratio }}" fill="none" stroke="{{ col }}" stroke-width="3" stroke-dasharray="10 6" rx="8"/>{% endif %}
@@ -20,10 +24,15 @@
   {% endfor %}
   </svg>
 </div>
+{% endfor %}
 <p class="small muted">
-  Photo #{{ job.id }} · {{ job.created_at|when }}{% if job.model %} · {{ job.model }}{% endif %}{% if job.cost_eur %} · {{ '%.3f'|format(job.cost_eur) }} €{% endif %}
+  Photo #{{ job.id }}{% if job_photos|length > 1 %} ({{ job_photos|length }} views){% endif %} · {{ job.created_at|when }}{% if job.model %} · {{ job.model }}{% endif %}{% if job.cost_eur %} · {{ '%.3f'|format(job.cost_eur) }} €{% endif %}
   {% if job.result and job.result.second_looks %} · {{ job.result.second_looks }} close-up{{ 's' if job.result.second_looks != 1 }}{% endif %}
 </p>
+{% if job_photos|length < 8 %}
+<label class="btn wide filebtn" style="margin:6px 0">📷 Add another photo of this item &amp; analyse again<input type="file" accept="image/*" capture="environment" data-upload="/review/{{ job.id }}/add-photo" data-done="/review/{{ job.id }}"></label>
+<div class="queue" id="queue"></div>
+{% endif %}
 {% if job.status in ('queued', 'analysing') %}<div class="note" data-refresh="5">Being analysed… this page refreshes by itself.</div>{% endif %}
 {% if job.status == 'failed' %}<div class="note bad">Analysis failed: {{ job.error }}</div><form method="post" action="/review/{{ job.id }}/retry"><button class="btn wide">Try again</button></form>{% endif %}
 {% if job.status == 'paused_budget' %}<div class="note bad">{{ job.error }} <a href="/settings">Settings</a></div>{% endif %}

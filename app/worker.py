@@ -25,11 +25,11 @@ def process(job):
             cur.execute("UPDATE intake_jobs SET status = 'paused_budget', error = %s WHERE id = %s",
                         ("The monthly AI limit is reached. Raise it in Settings to continue.", job["id"]))
         return
-    photo = db.one("SELECT * FROM photos WHERE id = %s", (job["photo_id"],))
+    jphotos = intake.job_photos(job["id"])
     model = db.get_setting("vision_model")
     started = time.time()
     try:
-        result = vision.analyse(photo, model, job_id=job["id"], note=job["note"],
+        result = vision.analyse(jphotos, model, job_id=job["id"], note=job["note"],
                                 second_look=bool(db.get_setting("second_look")),
                                 opencv=bool(db.get_setting("opencv_count")))
         intake.save_result(job["id"], result, round(time.time() - started, 1))

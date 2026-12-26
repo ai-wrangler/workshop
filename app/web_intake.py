@@ -75,21 +75,34 @@ def register(app):
         }
 
     @app.post("/api/intake")
-    async def upload(file: UploadFile = File(...), note: str = Form(""), voice_note_id: str = Form("")):
-        data = await file.read()
-        try:
-            p = await anyio.to_thread.run_sync(photos.save_upload, data, file.filename or "")
-        except photos.PhotoError as e:
-            return JSONResponse({"error": str(e)}, 422)
+    async def upload(
+        files: list[UploadFile] = File(default=[]),
+        file: UploadFile | None = File(default=None),
+        note: str = Form(""),
+        voice_note_id: str = Form(""),
+    ):
+        incoming = list(files) + ([file] if file is not None else [])
+        if not incoming:
+            return JSONResponse({"error": "No photo received."}, 422)
+        if len(incoming) > 8:
+            return JSONResponse({"error": "Attach at most 8 photos to one item."}, 422)
+        saved = []
+        for uf in incoming:
+            data = await uf.read()
+            try:
+                p = await anyio.to_thread.run_sync(photos.save_upload, data, uf.filename or "")
+            except photos.PhotoError as e:
+                return JSONResponse({"error": str(e)}, 422)
+            saved.append(p)
         vn_id = int(voice_note_id) if voice_note_id.strip().isdigit() else None
-        job = await anyio.to_thread.run_sync(intake.create_job, p["id"], note, vn_id)
-        return {"ok": True, "job_id": job["id"], "thumb": f"/photos/{p['uid']}/thumb.jpg"}
+        job = await anyio.to_thread.run_sync(intake.create_job, [p["id"] for p in saved], note, vn_id)
+        return {"ok": True, "job_id": job["id"], "photos": len(saved), "thumb": f"/photos/{saved[0]['uid']}/thumb.jpg"}
 
     @app.get("/api/intake/status")
     def intake_status():
         counts = {r["status"]: r["n"] for r in db.all_("SELECT status, count(*) AS n FROM intake_jobs GROUP BY status")}
         return {"counts": counts, "jobs": [{"id": j["id"], "status": j["status"], "thumb": f"/photos/{j['uid']}/thumb.jpg",
-                                            "items": j["n_items"], "pending": j["n_pending"], "error": j["error"]}
+                                            "photos": j["n_photos"], "items": j["n_items"], "pending": j["n_pending"], "error": j["error"]}
                                            for j in intake.jobs(limit=40)]}
 
     @app.get("/review")
@@ -192,3 +205,32 @@ def register(app):
         intake.set_job_note(job_id, note.strip()[:500], vn_id, reanalyse=bool(reanalyse))
         flash(request, "Queued for a new analysis with your note." if reanalyse else "Note saved.")
         return back("/review" if reanalyse else f"/review/{job_id}")
+
+    @app.post("/review/{job_id}/add-photo")
+    async def add_job_photo(
+        request: Request,
+        job_id: int,
+        files: list[UploadFile] = File(default=[]),
+        file: UploadFile | None = File(default=None),
+    ):
+        if not intake.get_job(job_id):
+            raise HTTPException(404)
+        incoming = list(files) + ([file] if file is not None else [])
+        if not incoming:
+            return JSONResponse({"error": "No photo received."}, 422)
+        saved = []
+        for uf in incoming:
+            data = await uf.read()
+            try:
+                p = await anyio.to_thread.run_sync(photos.save_upload, data, uf.filename or "")
+            except photos.PhotoError as e:
+                return JSONResponse({"error": str(e)}, 422)
+            saved.append(p)
+        try:
+            await anyio.to_thread.run_sync(intake.add_photos_to_job, job_id, [p["id"] for p in saved], True)
+        except StockError as e:
+            return JSONResponse({"error": str(e)}, 422)
+        if request.headers.get("accept", "").startswith("application/json"):
+            return {"ok": True, "job_id": job_id, "added": len(saved), "review_url": f"/review/{job_id}"}
+        flash(request, "Added photo(s) and queued a combined analysis.")
+        return back(f"/review/{job_id}")

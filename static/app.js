@@ -39,7 +39,7 @@
   // review: tap a proposal to highlight its marks on the photo
   var cards = document.querySelectorAll("section.cand[data-cand]");
   function highlight(id) {
-    document.querySelectorAll("#photo g[data-cand]").forEach(function (g) {
+    document.querySelectorAll(".photo-wrap g[data-cand]").forEach(function (g) {
       g.classList.toggle("dim", id && g.dataset.cand !== id);
     });
   }
@@ -50,11 +50,13 @@
   document.addEventListener("click", function (e) {
     var b = e.target.closest("[data-toggle-cv]");
     if (!b) return;
-    var g = document.querySelector('#photo g[data-cand="' + b.dataset.toggleCv + '"]');
+    var g = document.querySelector('.photo-wrap g[data-cand="' + b.dataset.toggleCv + '"]');
+    if (!g) return;
     var shown = false;
     g.querySelectorAll("[data-cv]").forEach(function (m) { shown = m.style.display === "none"; m.style.display = shown ? "" : "none"; });
     b.textContent = shown ? "Hide segmentation marks" : "Show segmentation marks";
-    document.getElementById("photo").scrollIntoView({ behavior: "smooth" });
+    var wrap = g.closest(".photo-wrap");
+    if (wrap) wrap.scrollIntoView({ behavior: "smooth" });
   });
 
   // ---------- voice note recording + transcription (iPhone Safari + desktop Chrome) ----------
@@ -235,7 +237,11 @@
     busy = true;
     var job = pending.shift();
     var fd = new FormData();
-    fd.append("file", job.file, job.file.name || "photo.jpg");
+    if (job.files && job.files.length) {
+      job.files.forEach(function (f, idx) { fd.append("files", f, f.name || ("photo-" + (idx + 1) + ".jpg")); });
+    } else {
+      fd.append("file", job.file, job.file.name || "photo.jpg");
+    }
     if (job.note) fd.append("note", job.note);
     if (job.voiceId) fd.append("voice_note_id", job.voiceId);
     var xhr = new XMLHttpRequest();
@@ -245,8 +251,8 @@
     xhr.onload = function () {
       busy = false;
       if (xhr.status >= 200 && xhr.status < 300) {
-        job.label.textContent = "uploaded ✓";
-        if (job.done) { location.href = job.done; return; }
+        job.label.textContent = (job.files && job.files.length > 1) ? (job.files.length + " photos ✓") : "uploaded ✓";
+        if (job.done && !pending.length) { location.href = job.done; return; }
       } else {
         var msg = "failed";
         try { msg = JSON.parse(xhr.responseText).error || msg; } catch (e) {}
@@ -263,6 +269,83 @@
       setTimeout(next, 4000);
     };
     xhr.send(fd);
+  }
+
+  // ---------- 1 photo per item vs 2+ photos of same item ----------
+  var singleBox = document.getElementById("single-box");
+  var multiBox = document.getElementById("multi-box");
+  var stagedEl = document.getElementById("staged");
+  var sendMultiBtn = document.getElementById("send-multi");
+  var stagedFiles = [];
+
+  document.querySelectorAll('input[name="photo_mode"]').forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      var multi = radio.value === "multi" && radio.checked;
+      if (singleBox) singleBox.style.display = multi ? "none" : "";
+      if (multiBox) multiBox.style.display = multi ? "" : "none";
+    });
+  });
+
+  function renderStaged() {
+    if (!stagedEl || !sendMultiBtn) return;
+    stagedEl.innerHTML = "";
+    stagedFiles.forEach(function (f, idx) {
+      var d = document.createElement("div");
+      d.className = "q";
+      var img = document.createElement("img");
+      img.alt = "";
+      try { img.src = URL.createObjectURL(f); } catch (e) {}
+      var s = document.createElement("span");
+      s.textContent = "Photo " + (idx + 1);
+      var rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "rm";
+      rm.textContent = "✕";
+      rm.setAttribute("aria-label", "Remove photo " + (idx + 1));
+      rm.addEventListener("click", function () { stagedFiles.splice(idx, 1); renderStaged(); });
+      d.appendChild(img); d.appendChild(s); d.appendChild(rm);
+      stagedEl.appendChild(d);
+    });
+    sendMultiBtn.style.display = stagedFiles.length ? "" : "none";
+    sendMultiBtn.textContent = stagedFiles.length === 1
+      ? "✓ Upload 1 photo (or add another view above)"
+      : ("✓ Upload " + stagedFiles.length + " photos as one item");
+  }
+
+  document.querySelectorAll("input[type=file][data-stage-photo]").forEach(function (input) {
+    input.addEventListener("change", function () {
+      Array.prototype.forEach.call(input.files || [], function (f) {
+        if (stagedFiles.length < 8) stagedFiles.push(f);
+      });
+      input.value = "";
+      renderStaged();
+    });
+  });
+
+  if (sendMultiBtn) {
+    sendMultiBtn.addEventListener("click", function () {
+      if (!stagedFiles.length) return;
+      var batch = stagedFiles.slice();
+      stagedFiles = [];
+      renderStaged();
+      var noteEl = sendMultiBtn.dataset.note ? document.querySelector(sendMultiBtn.dataset.note) : null;
+      var voiceIdEl = sendMultiBtn.dataset.voiceId ? document.querySelector(sendMultiBtn.dataset.voiceId) : null;
+      var waitingVoice = Boolean(voiceInFlight);
+      var lbl = tile(batch[0], waitingVoice ? "waiting for voice…" : (batch.length + " photos · waiting"));
+      var enqueue = function () {
+        var noteVal = noteEl ? noteEl.value : "";
+        var voiceVal = voiceIdEl ? voiceIdEl.value : "";
+        lbl.textContent = batch.length + " photos · waiting";
+        pending.push({ files: batch, url: "/api/intake", note: noteVal, voiceId: voiceVal, label: lbl });
+        if (statusEl) statusEl.textContent = pending.length + " left to upload";
+        next();
+      };
+      if (voiceInFlight) {
+        voiceInFlight.finally(enqueue);
+      } else {
+        enqueue();
+      }
+    });
   }
 
   document.querySelectorAll("input[type=file][data-upload]").forEach(function (input) {

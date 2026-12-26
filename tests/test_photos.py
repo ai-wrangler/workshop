@@ -207,3 +207,53 @@ def test_voice_note_upload_and_photo_intake(client, anon, monkeypatch):
     assert job["candidates"][0]["data"].get("new_location") == "W-S2-B05"
     page = client.get(f"/review/{job_id}")
     assert page.status_code == 200 and res["audio_url"] in page.text and "<audio" in page.text
+
+
+def test_multi_photo_same_item_intake(client, monkeypatch):
+    from decimal import Decimal
+    b1, b2 = io.BytesIO(), io.BytesIO()
+    dots_image(2, seed=1).save(b1, "JPEG")
+    dots_image(8, seed=2).save(b2, "JPEG")
+    r = client.post(
+        "/api/intake",
+        files=[("files", ("front_label.jpg", b1.getvalue(), "image/jpeg")),
+               ("files", ("back_compartments.jpg", b2.getvalue(), "image/jpeg"))],
+        data={"note": "ferrule box W-S1-B04"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["photos"] == 2
+    job_id = r.json()["job_id"]
+    assert len(intake.job_photos(job_id)) == 2
+
+    seen = {}
+    def fake_call(model, system, text, image_jpeg, job_id=None, purpose="analyse", max_tokens=0):
+        seen["is_list"] = isinstance(image_jpeg, list)
+        seen["count"] = len(image_jpeg) if isinstance(image_jpeg, list) else 1
+        seen["text"] = text
+        return {
+            "items": [{
+                "name": "Insulated wire ferrule assortment", "category": "cables", "kind": "lot",
+                "strategy": "label", "quantity": 1070, "unit": "pcs", "label_text": "1070PCS",
+                "contents": "White, grey, red, black, blue, green single and twin ferrules",
+                "reasoning": "Front label states 1070PCS; second photo shows 11 filled compartments.",
+                "identification": "sure", "photo_index": 2,
+                "box": {"x0": 50, "y0": 50, "x1": 950, "y1": 950},
+            }],
+            "photo_quality": "good",
+        }, Decimal("0.003")
+
+    monkeypatch.setattr(vision, "call_model", fake_call)
+    worker.process(worker._claim())
+    assert seen["is_list"] is True and seen["count"] == 2 and "2 photos together" in seen["text"]
+
+    page = client.get(f"/review/{job_id}")
+    assert page.status_code == 200 and "Photo 1 of 2" in page.text and "Photo 2 of 2" in page.text
+    cid = intake.get_job(job_id)["candidates"][0]["id"]
+    r = client.post(f"/review/candidates/{cid}/accept", data={
+        "name": "Insulated wire ferrule assortment", "quantity": "1070", "unit": "pcs",
+        "method": "label", "choice": "new", "new_location": "W-S1-B04",
+    })
+    assert r.status_code == 303
+    item_id = intake.get_candidate(cid)["result_item_id"]
+    attached = stock.item_photos(item_id)
+    assert len(attached) == 2 and attached[0]["is_primary"] is True

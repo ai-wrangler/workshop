@@ -62,15 +62,22 @@ Rules
 - points: for "individual", one {{"x":..,"y":..}} (0-1000) at the centre of each counted object, at most 60.
 - plain_background: true if the objects lie on a plain, even background without touching each other much.
 - For tools and machines add capabilities you can see or read (build size, nozzle, ranges); mark the source.
+- Multiple photos (Photo 1 of N, Photo 2 of N, ...): when more than one photo is supplied, they show DIFFERENT
+  VIEWS OF THE SAME ITEM, PACK, OR ASSORTMENT BOX (e.g. front label + back/open compartments or chip close-up).
+  Combine evidence across all photos into ONE unified analysis without double-counting across views. For an
+  assortment box showing label + visible compartments, keep it as ONE entry (kind "lot" or "part" with the label
+  count or estimated total) and list the visible compartments/sizes in contents and specs rather than splitting
+  each compartment into separate items, unless the owner's note asks to split them. Set photo_index (1..N) to the
+  photo that box and points refer to.
 
 JSON shape:
 {{"items":[{{"name":"","name_lv":"","other_names":[],"category":"","kind":"part|lot|tool|machine|supply",
 "strategy":"individual|label|estimate|consumable|hidden|lot","quantity":0,"low":null,"high":null,"unit":"pcs",
 "label_text":"","ask_pack_opened":false,"reasoning":"","identification":"sure|likely|unsure","better_photo":"",
 "hidden_note":"","part_number":"","manufacturer":"","specs":[{{"key":"","value":"","source":""}}],
-"capabilities":[],"contents":"","condition":"new|good|used|worn|broken","box":{{"x0":0,"y0":0,"x1":1000,"y1":1000}},
-"points":[],"plain_background":false,"suggest_spread_out":false,"suggest_weigh":false}}],
-"photo_quality":"good|blurry|dark|too_far","photo_notes":""}}"""
+"capabilities":[],"contents":"","condition":"new|good|used|worn|broken","photo_index":1,
+"box":{{"x0":0,"y0":0,"x1":1000,"y1":1000}},"points":[],"plain_background":false,"suggest_spread_out":false,
+"suggest_weigh":false}}],"photo_quality":"good|blurry|dark|too_far","photo_notes":""}}"""
 
 SECOND_LOOK = """This is a full-resolution crop from a workshop photo. It should show: {name}.
 The first look at the whole (downscaled) photo said: {quantity} {unit} (range {low}-{high}), strategy {strategy}.
@@ -114,17 +121,25 @@ def _price(model):
 
 
 def call_model(model, system, text, image_jpeg, job_id=None, purpose="analyse", max_tokens=16384):
-    """One chat call with one image. Returns (parsed JSON, cost in EUR)."""
+    """One chat call with one or more images. Returns (parsed JSON, cost in EUR)."""
     if not config.OPENROUTER_API_KEY:
         raise VisionError("No OpenRouter key is set on the server. See the guide: deploy/set-secret.sh OPENROUTER_API_KEY")
+    if isinstance(image_jpeg, (list, tuple)) and len(image_jpeg) > 1:
+        user_content = [{"type": "text", "text": text}]
+        for idx, jpg in enumerate(image_jpeg, 1):
+            user_content.append({"type": "text", "text": f"Photo {idx} of {len(image_jpeg)}:"})
+            user_content.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(jpg).decode()}})
+    else:
+        single = image_jpeg[0] if isinstance(image_jpeg, (list, tuple)) else image_jpeg
+        user_content = [
+            {"type": "text", "text": text},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(single).decode()}},
+        ]
     body = {
         "model": model,
         "messages": [
             {"role": "system", "content": system},
-            {"role": "user", "content": [
-                {"type": "text", "text": text},
-                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(image_jpeg).decode()}},
-            ]},
+            {"role": "user", "content": user_content},
         ],
         "temperature": 0.1,
         "max_tokens": max_tokens,
@@ -230,24 +245,43 @@ def needs_second_look(it):
         or (it.get("identification") != "sure" and it.get("kind") != "lot")
 
 
-def analyse(photo, model, job_id=None, note="", second_look=True, opencv=True, purpose="analyse"):
-    """Full analysis of one photo. Returns the structured result stored on the job."""
+def analyse(photo_or_photos, model, job_id=None, note="", second_look=True, opencv=True, purpose="analyse"):
+    """Full analysis of one or more photos of the same item/box. Returns the structured result stored on the job."""
     started = time.time()
-    img = photos.load_rgb(photo)
-    first_jpeg = photos.jpeg_bytes(img, max_side=2048)
-    user_text = "Analyse this photo." + (f" The owner says: {note}" if note else "")
+    photo_list = photo_or_photos if isinstance(photo_or_photos, list) else [photo_or_photos]
+    imgs = [photos.load_rgb(p) for p in photo_list]
+    max_side = 1600 if len(imgs) >= 4 else 2048
+    first_jpegs = [photos.jpeg_bytes(im, max_side=max_side) for im in imgs]
+    if len(imgs) == 1:
+        user_text = "Analyse this photo." + (f" The owner says: {note}" if note else "")
+        first_payload = first_jpegs[0]
+    else:
+        user_text = (
+            f"Analyse these {len(imgs)} photos together. They are different views of the SAME item, pack, or "
+            f"assortment box (for example front label + back or open compartments). Combine them without "
+            f"double-counting, and for an assortment box keep it as one entry with a contents list unless asked otherwise."
+            + (f" The owner says: {note}" if note else "")
+        )
+        first_payload = first_jpegs
     first_purpose = "test" if purpose == "test" else "analyse"
     second_purpose = "test" if purpose == "test" else "second_look"
-    first, first_eur = call_model(model, FIRST_LOOK, user_text, first_jpeg, job_id, first_purpose)
+    first, first_eur = call_model(model, FIRST_LOOK, user_text, first_payload, job_id, first_purpose)
     total_eur = Decimal(str(first_eur or 0))
     items = first.get("items") or []
     result = {"model": model, "photo_quality": first.get("photo_quality"), "photo_notes": first.get("photo_notes"),
-              "items": []}
+              "photo_count": len(imgs), "items": []}
     looks = 0
     for it in items:
         it = dict(it)
         it["specs"] = _spec_list(it.get("specs"))
         it["capabilities"] = _spec_list(it.get("capabilities"))
+        try:
+            p_idx = int(it.get("photo_index") or 1)
+        except (TypeError, ValueError):
+            p_idx = 1
+        p_idx = max(1, min(len(imgs), p_idx))
+        it["photo_index"] = p_idx
+        target_img = imgs[p_idx - 1]
         box = _box_list(it.get("box"))
         it["box"] = box
         it["points"] = _points(it.get("points"), 60)
@@ -256,7 +290,7 @@ def analyse(photo, model, job_id=None, note="", second_look=True, opencv=True, p
         if len(it["points"]) and it.get("strategy") == "individual":
             it["counts"]["points_marked"] = len(it["points"])
         if second_look and box and looks < MAX_SECOND_LOOKS and needs_second_look(it):
-            region, px_box = photos.crop(img, box)
+            region, px_box = photos.crop(target_img, box)
             if region is not None:
                 looks += 1
                 try:
@@ -266,17 +300,17 @@ def analyse(photo, model, job_id=None, note="", second_look=True, opencv=True, p
                     second, second_eur = call_model(model, "You check details in close-up photos. JSON only.", prompt,
                                                     photos.jpeg_bytes(region, max_side=2048), job_id, second_purpose, 12288)
                     total_eur += Decimal(str(second_eur or 0))
-                    _merge_second_look(it, second, px_box, img.size)
+                    _merge_second_look(it, second, px_box, target_img.size)
                 except VisionError as e:
                     it["second_look_error"] = str(e)
         if opencv and box and it.get("plain_background") and it.get("strategy") in ("individual", "estimate") \
                 and (it["counts"].get("second_look") or q1 or 0) >= 4:
-            region, px_box = photos.crop(img, box, pad=0.02)
+            region, px_box = photos.crop(target_img, box, pad=0.02)
             if region is not None:
                 cv = counting.count_blobs(region)
                 if cv:
                     it["counts"]["opencv"] = cv["count"]
-                    it["opencv"] = {**cv, "centres": _map_points(cv["centres"], px_box, img.size)}
+                    it["opencv"] = {**cv, "centres": _map_points(cv["centres"], px_box, target_img.size)}
         _reconcile(it)
         result["items"].append(it)
     result["seconds"] = round(time.time() - started, 1)

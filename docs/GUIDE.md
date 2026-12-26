@@ -10,6 +10,7 @@
 - **Filament, solder, glue:** weigh instead. On the item page: *Count by weight* subtracts the empty spool.
 - **Lots of identical small parts in a bag:** *Count by weight*: weigh 10, then all of them.
 - **Chips and modules:** add a close-up of the markings; the AI never invents part numbers.
+- **Assortment boxes & multi-angle items:** on *Add*, switch to **2+ photos of same item** (e.g. front label, then back / open compartments) and tap *Upload N photos as one item*. The AI analyses all views together without double-counting, and attaches every photo to the item. You can also add a second photo right from any item's Review screen.
 - **A jar of mixed screws:** keep it as one "mixed lot" with a contents list. Don't sort it for the app.
 - Counting by AI is reliable up to about 20–30 clearly separate parts. Above that, treat the number as an estimate.
 

@@ -19,7 +19,12 @@ EDITABLE = {"name", "other_names", "category", "kind", "quantity", "low", "high"
             "notes", "specs"}
 
 
-def create_job(photo_id, note="", voice_note_id=None):
+def create_job(photo_id_or_ids, note="", voice_note_id=None):
+    pids = list(dict.fromkeys(
+        photo_id_or_ids if isinstance(photo_id_or_ids, (list, tuple)) else [photo_id_or_ids]
+    ))
+    if not pids:
+        raise StockError("At least one photo is required.")
     note = (note or "").strip()
     vn_id = None
     if voice_note_id:
@@ -31,9 +36,45 @@ def create_job(photo_id, note="", voice_note_id=None):
     with db.tx() as cur:
         cur.execute(
             "INSERT INTO intake_jobs (photo_id, note, voice_note_id) VALUES (%s, %s, %s) RETURNING *",
-            (photo_id, note[:500], vn_id),
+            (pids[0], note[:500], vn_id),
         )
-        return cur.fetchone()
+        job = cur.fetchone()
+        for pos, pid in enumerate(pids):
+            cur.execute(
+                "INSERT INTO intake_job_photos (job_id, photo_id, position) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                (job["id"], pid, pos),
+            )
+        return job
+
+
+def job_photos(job_id):
+    rows = db.all_(
+        "SELECT p.*, jp.position FROM intake_job_photos jp JOIN photos p ON p.id = jp.photo_id "
+        "WHERE jp.job_id = %s ORDER BY jp.position, jp.photo_id",
+        (job_id,),
+    )
+    if rows:
+        return rows
+    return db.all_("SELECT p.*, 0 AS position FROM intake_jobs j JOIN photos p ON p.id = j.photo_id WHERE j.id = %s", (job_id,))
+
+
+def add_photos_to_job(job_id, photo_ids, reanalyse=True):
+    existing = job_photos(job_id)
+    if not existing:
+        raise StockError("No such photo job.")
+    if len(existing) + len(photo_ids) > 8:
+        raise StockError("At most 8 photos can be grouped into one item.")
+    start_pos = max((p["position"] for p in existing), default=-1) + 1
+    with db.tx() as cur:
+        for i, pid in enumerate(photo_ids):
+            cur.execute(
+                "INSERT INTO intake_job_photos (job_id, photo_id, position) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                (job_id, pid, start_pos + i),
+            )
+    if reanalyse:
+        with db.tx() as cur:
+            cur.execute("DELETE FROM intake_candidates WHERE job_id = %s AND decision = 'pending'", (job_id,))
+            cur.execute("UPDATE intake_jobs SET status = 'queued', error = '' WHERE id = %s", (job_id,))
 
 
 def candidate_from_ai(it, default_location_id=None):
@@ -64,7 +105,7 @@ def candidate_from_ai(it, default_location_id=None):
         "part_number": it.get("part_number") or "", "manufacturer": it.get("manufacturer") or "",
         "specs": specs, "capabilities": caps, "contents": it.get("contents") or "",
         "condition": it.get("condition") if it.get("condition") in config.CONDITIONS else "good",
-        "box": it.get("box"), "points": it.get("points") or [], "counts": it.get("counts") or {},
+        "box": it.get("box"), "photo_index": int(it.get("photo_index") or 1), "points": it.get("points") or [], "counts": it.get("counts") or {},
         "counts_disagree": bool(it.get("counts_disagree")), "disagreement": it.get("disagreement") or "",
         "opencv_centres": (it.get("opencv") or {}).get("centres") or [],
         "suggestions": suggestions, "location_id": default_location_id, "location_note": "", "notes": "",
@@ -113,6 +154,7 @@ def save_result(job_id, result, seconds):
 
 def jobs(statuses=None, limit=200):
     sql = ("SELECT j.*, p.uid, p.width, p.height, vn.uid AS voice_uid, vn.duration_s AS voice_duration, "
+           "GREATEST(1, (SELECT count(*) FROM intake_job_photos jp WHERE jp.job_id = j.id)) AS n_photos, "
            "(SELECT count(*) FROM intake_candidates c WHERE c.job_id = j.id) AS n_items, "
            "(SELECT count(*) FROM intake_candidates c WHERE c.job_id = j.id AND c.decision = 'pending') AS n_pending "
            "FROM intake_jobs j JOIN photos p ON p.id = j.photo_id LEFT JOIN voice_notes vn ON vn.id = j.voice_note_id ")
@@ -128,6 +170,7 @@ def get_job(job_id):
                  "LEFT JOIN voice_notes vn ON vn.id = j.voice_note_id "
                  "WHERE j.id = %s", (job_id,))
     if job:
+        job["photos"] = job_photos(job_id)
         job["candidates"] = db.all_("SELECT * FROM intake_candidates WHERE job_id = %s ORDER BY position, id", (job_id,))
     return job
 
@@ -276,7 +319,10 @@ def accept_candidate(cid):
             loc_id, loc_note = stock.resolve_location(location, "me")
             if loc_id:
                 stock.update_item(item_id, {"location_id": loc_id}, "me")
-    photos.attach(item_id, job["photo_id"], region=d.get("box"))
+    jphotos = job_photos(job["id"])
+    box_idx = int(d.get("photo_index") or 1)
+    for idx, p in enumerate(jphotos, 1):
+        photos.attach(item_id, p["id"], region=d.get("box") if idx == box_idx else None)
     with db.tx() as cur:
         cur.execute("UPDATE intake_candidates SET decision = 'accepted', decided_at = now(), result_item_id = %s, mode = %s "
                     "WHERE id = %s", (item_id, mode, cid))

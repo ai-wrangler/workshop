@@ -4,7 +4,7 @@
 <p class="muted">The photo is attached to this item only; it is not analysed.</p>
 <div class="btns">
   <label class="btn primary huge filebtn">Take photo<input type="file" accept="image/*" capture="environment" data-upload="/items/{{ item.id }}/photo" data-done="/items/{{ item.id }}"></label>
-  <label class="btn huge filebtn">Choose from library<input type="file" accept="image/*" data-upload="/items/{{ item.id }}/photo" data-done="/items/{{ item.id }}"></label>
+  <label class="btn huge filebtn">Choose from library<input type="file" accept="image/*" multiple data-upload="/items/{{ item.id }}/photo" data-done="/items/{{ item.id }}"></label>
 </div>
 <div class="queue" id="queue"></div>
 <a class="btn wide" href="/items/{{ item.id }}">Back to item</a>

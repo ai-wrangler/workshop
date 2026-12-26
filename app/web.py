@@ -303,7 +303,7 @@ def register(app):
             p = await anyio.to_thread.run_sync(photos.save_upload, data, file.filename or "")
         except photos.PhotoError as e:
             return JSONResponse({"error": str(e)}, 422)
-        await anyio.to_thread.run_sync(lambda: photos.attach(item_id, p["id"], primary=True))
+        await anyio.to_thread.run_sync(lambda: photos.attach(item_id, p["id"], primary=None))
         with db.tx() as cur:
             stock.record(cur, "me", "item", item_id, "photo", f"Added a photo", None, {"photo": p["uid"]}, item_id=item_id)
         if request.headers.get("accept", "").startswith("application/json"):

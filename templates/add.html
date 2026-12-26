@@ -16,9 +16,28 @@
   <span data-voice-status class="small muted"></span>
   <audio data-voice-player controls preload="metadata" class="voice-audio" style="display:none"></audio>
 </div>
-<div class="btns" style="margin-top:14px">
-  <label class="btn primary huge filebtn">📷 Take photo<input type="file" accept="image/*" capture="environment" data-upload="/api/intake" data-note="#note" data-voice-id="#voice-note-id"></label>
-  <label class="btn huge filebtn">Choose from library<input type="file" accept="image/*" multiple data-upload="/api/intake" data-note="#note" data-voice-id="#voice-note-id"></label>
+
+<label>How are you photographing?</label>
+<div class="seg" style="margin-bottom:10px">
+  <label><input type="radio" name="photo_mode" value="single" checked><span>1 photo per item</span></label>
+  <label><input type="radio" name="photo_mode" value="multi"><span>2+ photos of same item</span></label>
+</div>
+
+<div id="single-box">
+  <div class="btns" style="margin-top:8px">
+    <label class="btn primary huge filebtn">📷 Take photo<input type="file" accept="image/*" capture="environment" data-upload="/api/intake" data-note="#note" data-voice-id="#voice-note-id"></label>
+    <label class="btn huge filebtn">Choose from library<input type="file" accept="image/*" multiple data-upload="/api/intake" data-note="#note" data-voice-id="#voice-note-id"></label>
+  </div>
+</div>
+
+<div id="multi-box" class="card" style="display:none">
+  <p class="small muted" style="margin-top:0">Take or pick 2–8 views of the <b>same</b> item or assortment box (e.g. front label, then back / open compartments), then upload them together.</p>
+  <div class="btns" style="margin-top:8px">
+    <label class="btn huge filebtn">📷 Add photo of this item<input type="file" accept="image/*" capture="environment" data-stage-photo></label>
+    <label class="btn huge filebtn">Choose 2+ from library<input type="file" accept="image/*" multiple data-stage-photo></label>
+  </div>
+  <div class="queue" id="staged"></div>
+  <button type="button" class="btn primary huge" id="send-multi" data-note="#note" data-voice-id="#voice-note-id" style="display:none">✓ Upload photos as one item</button>
 </div>
 <div class="queue" id="queue"></div>
 <p id="queue-status" class="small muted"></p>
@@ -38,7 +57,7 @@
 <h2>Recent photos</h2>
 <div class="queue" id="recent">
 {% for j in jobs %}
-  <a class="q" href="/review/{{ j.id }}"><img src="/photos/{{ j.uid }}/thumb.jpg" alt=""><span>{{ j.status.replace('_', ' ') }}{% if j.status == 'ready' %} · {{ j.n_pending }}{% endif %}</span></a>
+  <a class="q" href="/review/{{ j.id }}"><img src="/photos/{{ j.uid }}/thumb.jpg" alt=""><span>{% if j.n_photos > 1 %}{{ j.n_photos }} photos · {% endif %}{{ j.status.replace('_', ' ') }}{% if j.status == 'ready' %} · {{ j.n_pending }}{% endif %}</span></a>
 {% endfor %}
 </div>
 <p class="small muted">This month: {{ '%.2f'|format(usage.month_eur) }} € of {{ '%.2f'|format(usage.limit_eur) }} €{% if usage.avg_per_photo_eur %}, about {{ '%.3f'|format(usage.avg_per_photo_eur) }} € per photo{% endif %}.</p>

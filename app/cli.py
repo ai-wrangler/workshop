@@ -7,7 +7,7 @@ import getpass
 import json
 import sys
 
-from . import auth, config, db, vision
+from . import auth, config, db, intake, vision
 
 DEFAULT_BENCHMARK_MODELS = [
     "qwen/qwen4-35b-a3b",
@@ -28,9 +28,11 @@ def _benchmark(args):
         return 1
     report = {"models": models, "jobs": []}
     for job in jobs:
-        photo = db.one("SELECT * FROM photos WHERE id = %s", (job["photo_id"],))
-        entry = {"job_id": job["id"], "photo_uid": photo["uid"], "note": job["note"], "results": {}}
-        print(f"\n=== Photo job #{job['id']} ({photo['original_name'] or photo['uid']}) note={job['note']!r} ===")
+        jphotos = intake.job_photos(job["id"])
+        photo = jphotos[0]
+        entry = {"job_id": job["id"], "photo_uid": photo["uid"], "photos": len(jphotos), "note": job["note"], "results": {}}
+        p_tag = f", {len(jphotos)} photos" if len(jphotos) > 1 else ""
+        print(f"\n=== Photo job #{job['id']} ({photo['original_name'] or photo['uid']}{p_tag}) note={job['note']!r} ===")
         for model in models:
             if job["model"] == model and job["result"]:
                 res = dict(job["result"])
@@ -39,7 +41,7 @@ def _benchmark(args):
             else:
                 reused = False
                 try:
-                    res = vision.analyse(photo, model, job_id=None, note=job["note"], second_look=True, opencv=True, purpose="test")
+                    res = vision.analyse(jphotos, model, job_id=None, note=job["note"], second_look=True, opencv=True, purpose="test")
                     cost_eur = float(res.get("cost_eur") or 0)
                 except Exception as e:
                     entry["results"][model] = {"error": str(e)}
