@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import auth, config, costs, db, export, oauth, photos, stock
+from . import auth, config, costs, db, export, oauth, photos, stock, voice
 from .stock import StockError, num
 
 templates = Jinja2Templates(directory=config.ROOT / "templates")
@@ -310,6 +310,16 @@ def register(app):
             return {"ok": True, "uid": p["uid"], "item_url": f"/items/{item_id}"}
         return back(f"/items/{item_id}")
 
+    @app.get("/photos/voice/{uid}.mp3")
+    def voice_file(uid: str):
+        vn = voice.get_voice_note(uid=uid)
+        if not vn:
+            raise HTTPException(404)
+        p = voice.voice_path(vn)
+        if not p.exists():
+            raise HTTPException(404)
+        return FileResponse(p, media_type="audio/mpeg")
+
     @app.get("/photos/{uid}/{size}.jpg")
     def photo_file(uid: str, size: str):
         if size not in ("thumb", "medium", "large", "original"):
@@ -410,16 +420,20 @@ def register(app):
         return page(request, "settings.html", nav="more", s=db.all_settings(), usage=costs.usage_summary(),
                     keys=auth.keys(), apps=oauth.connected_apps(), sessions=auth.sessions(),
                     current_sid=request.session.get("sid"), new_key=request.session.pop("new_key", None),
-                    backup=backup, key_set=bool(config.OPENROUTER_API_KEY), models=costs.SUGGESTED_MODELS)
+                    backup=backup, key_set=bool(config.OPENROUTER_API_KEY), models=costs.SUGGESTED_MODELS,
+                    voice_models=costs.SUGGESTED_VOICE_MODELS)
 
     @app.post("/settings")
     def settings_save(request: Request, vision_model: str = Form(...), monthly_limit_eur: str = Form(...),
-                      second_look: str = Form(""), opencv_count: str = Form(""), stale_days: str = Form("365")):
+                      voice_model: str = Form(""), second_look: str = Form(""), opencv_count: str = Form(""),
+                      stale_days: str = Form("365")):
         try:
             limit = float(monthly_limit_eur.replace(",", "."))
             if limit < 0:
                 raise ValueError
             db.set_setting("vision_model", vision_model.strip()[:120])
+            if voice_model.strip():
+                db.set_setting("voice_model", voice_model.strip()[:120])
             db.set_setting("monthly_limit_eur", limit)
             db.set_setting("second_look", bool(second_look))
             db.set_setting("opencv_count", bool(opencv_count))

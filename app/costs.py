@@ -18,6 +18,12 @@ SUGGESTED_MODELS = [
     {"id": "anthropic/claude-sonnet-5.6", "note": "careful reading of labels", "price": "2.00 / 10.00"},
 ]
 
+SUGGESTED_VOICE_MODELS = [
+    {"id": "google/gemini-3.8-flash", "note": "default; accurate English & Latvian speech", "price": "0.82 / 4.12"},
+    {"id": "qwen/qwen3.8-omni-flash", "note": "very cheap audio model", "price": "0.15 / 0.47"},
+    {"id": "google/gemini-4-hydrogen", "note": "larger multimodal model", "price": "1.50 / 7.50"},
+]
+
 
 def usd_to_eur():
     return Decimal(str(db.get_setting("usd_to_eur") or 0.92))

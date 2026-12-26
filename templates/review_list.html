@@ -6,7 +6,7 @@
   <li><a class="row" href="/review/{{ j.id }}">
     <img class="thumb" src="/photos/{{ j.uid }}/thumb.jpg" alt="">
     <span class="main">
-      <span class="name">Photo #{{ j.id }}{% if j.note %} · {{ j.note }}{% endif %}</span>
+      <span class="name">Photo #{{ j.id }}{% if j.voice_uid %} 🎤{% endif %}{% if j.note %} · {{ j.note }}{% endif %}</span>
       <span class="sub">{% if j.status == 'ready' %}{{ j.n_pending }} of {{ j.n_items }} to check{% elif j.status == 'queued' %}waiting{% elif j.status == 'analysing' %}being analysed…{% elif j.status == 'failed' %}failed: {{ j.error }}{% elif j.status == 'paused_budget' %}monthly limit reached{% else %}{{ j.status }}{% endif %}</span>
       <span class="small muted">{{ j.created_at|when }}{% if j.cost_eur %} · {{ '%.3f'|format(j.cost_eur) }} €{% endif %}</span>
     </span>

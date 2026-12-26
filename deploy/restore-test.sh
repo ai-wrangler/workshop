@@ -17,8 +17,11 @@ echo "Restored copy:"; docker exec $NAME psql -U workshop -d workshop -c "$Q"
 echo "Live database:"; cd $W && docker compose exec -T db psql -U workshop -d workshop -c "$Q"
 SNAP=$(readlink -f $W/backups/photos/latest)
 MISSING=0
-for p in $(docker exec $NAME psql -U workshop -d workshop -At -c "SELECT path FROM photos"); do
-  [ -f "$SNAP/$p" ] || { echo "missing photo in snapshot: $p"; MISSING=$((MISSING+1)); }
+HAS_VN=$(docker exec $NAME psql -U workshop -d workshop -At -c "SELECT to_regclass('public.voice_notes') IS NOT NULL")
+SQL_PATHS="SELECT path FROM photos"
+[ "$HAS_VN" = "t" ] && SQL_PATHS="SELECT path FROM photos UNION SELECT path FROM voice_notes"
+for p in $(docker exec $NAME psql -U workshop -d workshop -At -c "$SQL_PATHS"); do
+  [ -f "$SNAP/$p" ] || { echo "missing file in snapshot: $p"; MISSING=$((MISSING+1)); }
 done
-echo "Photos referenced by the restored database but missing from snapshot $SNAP: $MISSING"
+echo "Files referenced by the restored database but missing from snapshot $SNAP: $MISSING"
 echo "Done. The temporary container is removed."

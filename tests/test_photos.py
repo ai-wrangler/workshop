@@ -145,3 +145,65 @@ def test_box_clamping_and_dict_specs():
     })
     assert cand["specs"]["voltage"] == {"value": "3.3 V", "source": "general_knowledge"}
     assert cand["specs"]["interface"] == {"value": "I2C", "source": "read"}
+
+
+def sample_wav(seconds=1.0, sr=16000):
+    import math
+    import struct
+    import wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        frames = [struct.pack("<h", int(12000 * math.sin(2 * math.pi * 440 * i / sr))) for i in range(int(sr * seconds))]
+        w.writeframes(b"".join(frames))
+    return buf.getvalue()
+
+
+def test_voice_note_upload_and_photo_intake(client, anon, monkeypatch):
+    from decimal import Decimal
+    from app import voice
+    wav_in = sample_wav(1.0)
+    assert anon.post("/api/voice-note", files={"file": ("note.wav", wav_in, "audio/wav")}).status_code == 401
+
+    seen_wav = []
+    def fake_transcribe(wav_bytes, model=None):
+        seen_wav.append(wav_bytes)
+        assert wav_bytes[:4] == b"RIFF"
+        return "box W-S2-B05, pack opened, 23 pcs", Decimal("0.0004")
+
+    monkeypatch.setattr(voice, "transcribe_wav", fake_transcribe)
+    r = client.post("/api/voice-note", files={"file": ("note.wav", wav_in, "audio/wav")})
+    assert r.status_code == 200, r.text
+    res = r.json()
+    assert res["transcript"] == "box W-S2-B05, pack opened, 23 pcs"
+    assert res["voice_note_id"] > 0 and res["audio_url"].startswith("/photos/voice/")
+    assert seen_wav
+    # Audio clip requires sign-in
+    assert anon.get(res["audio_url"]).status_code == 401
+    audio_resp = client.get(res["audio_url"])
+    assert audio_resp.status_code == 200 and audio_resp.headers["content-type"] == "audio/mpeg" and len(audio_resp.content) > 200
+
+    # Attach to a photo upload with empty text note -> auto-filled from voice transcript
+    buf = io.BytesIO()
+    dots_image(5).save(buf, "JPEG")
+    r = client.post("/api/intake", files={"file": ("photo.jpg", buf.getvalue(), "image/jpeg")},
+                    data={"note": "", "voice_note_id": str(res["voice_note_id"])})
+    assert r.status_code == 200, r.text
+    job_id = r.json()["job_id"]
+
+    seen_prompt = []
+    def fake_vision(model, system, text, image, job_id=None, purpose="analyse", max_tokens=0):
+        seen_prompt.append(text)
+        return {"items": [{"name": "10k resistors", "category": "components", "strategy": "label",
+                           "quantity": 23, "unit": "pcs", "reasoning": "Owner said 23 pcs."}], "photo_quality": "good"}, Decimal("0.001")
+
+    monkeypatch.setattr(vision, "call_model", fake_vision)
+    worker.process(worker._claim())
+    assert any("The owner says: box W-S2-B05, pack opened, 23 pcs" in t for t in seen_prompt)
+    job = intake.get_job(job_id)
+    assert job["voice_uid"] == res["uid"]
+    assert job["candidates"][0]["data"].get("new_location") == "W-S2-B05"
+    page = client.get(f"/review/{job_id}")
+    assert page.status_code == 200 and res["audio_url"] in page.text and "<audio" in page.text

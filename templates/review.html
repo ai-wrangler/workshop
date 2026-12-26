@@ -29,7 +29,31 @@
 {% if job.status == 'paused_budget' %}<div class="note bad">{{ job.error }} <a href="/settings">Settings</a></div>{% endif %}
 {% if job.result and job.result.photo_quality and job.result.photo_quality != 'good' %}<div class="note warn">Photo looks {{ job.result.photo_quality.replace('_', ' ') }}. {{ job.result.photo_notes }}</div>
 {% elif job.result and job.result.photo_notes %}<p class="small muted">{{ job.result.photo_notes }}</p>{% endif %}
-{% if job.note %}<p class="small">Your note: {{ job.note }}</p>{% endif %}
+{% if job.note or job.voice_uid %}
+<div class="card small">
+  {% if job.note %}<div><b>Your note:</b> {{ job.note }}</div>{% endif %}
+  {% if job.voice_uid %}<audio controls preload="metadata" src="/photos/voice/{{ job.voice_uid }}.mp3" class="voice-audio"></audio>{% endif %}
+</div>
+{% endif %}
+<details>
+  <summary>{{ 'Edit note or record voice note' if job.note or job.voice_uid else '🎤 Add note or voice note' }}</summary>
+  <form method="post" action="/review/{{ job.id }}/note" class="card">
+    <input id="rnote" name="note" value="{{ job.note }}" placeholder="Speak or type a note for this photo">
+    <input type="hidden" id="rvoice-id" name="voice_note_id" value="">
+    <input type="file" id="rvoice-file" accept="audio/*" hidden>
+    <div class="btns" style="margin-top:8px">
+      <button type="button" class="btn" data-voice-btn data-note="#rnote" data-voice-id="#rvoice-id" data-voice-box="#rvoice-box" data-voice-file="#rvoice-file">🎤 Record voice note</button>
+    </div>
+    <div id="rvoice-box" class="voice-box" style="display:none">
+      <span data-voice-status class="small muted"></span>
+      <audio data-voice-player controls preload="metadata" class="voice-audio" style="display:none"></audio>
+    </div>
+    <div class="btns">
+      <button class="btn" type="submit">Save note</button>
+      <button class="btn primary" type="submit" name="reanalyse" value="1">Save &amp; analyse again</button>
+    </div>
+  </form>
+</details>
 
 {% for c in job.candidates if c.decision != 'merged' %}
 {% set d = c.data %}

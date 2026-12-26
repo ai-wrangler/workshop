@@ -28,6 +28,10 @@
   <input name="vision_model" value="{{ s.vision_model }}" list="models" autocapitalize="off" autocorrect="off" spellcheck="false">
   <datalist id="models">{% for m in models %}<option value="{{ m.id }}">{{ m.note }} · ${{ m.price }} per M tokens</option>{% endfor %}</datalist>
   <p class="small muted">{% for m in models %}<span class="mono">{{ m.id }}</span> – {{ m.note }}<br>{% endfor %}</p>
+  <label>Voice note transcription model (OpenRouter id)</label>
+  <input name="voice_model" value="{{ s.voice_model }}" list="voicemodels" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <datalist id="voicemodels">{% for m in voice_models %}<option value="{{ m.id }}">{{ m.note }} · ${{ m.price }} per M tokens</option>{% endfor %}</datalist>
+  <p class="small muted">{% for m in voice_models %}<span class="mono">{{ m.id }}</span> – {{ m.note }}<br>{% endfor %}</p>
   <label>Monthly limit (EUR)</label>
   <input name="monthly_limit_eur" inputmode="decimal" value="{{ s.monthly_limit_eur }}">
   <label class="check"><input type="checkbox" name="second_look" value="1" {{ 'checked' if s.second_look }}> Second look at full-size crops (more accurate, costs more)</label>

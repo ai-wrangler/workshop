@@ -4,11 +4,21 @@
 <h1>Add by photo</h1>
 {% if not key_set %}<div class="note warn">Photo analysis is not set up yet (no OpenRouter key on the server). Photos are kept and analysed once the key is set.</div>{% endif %}
 <p class="muted small">One item, a pack or a mixed lot per photo. Take as many as you like; they are analysed in the background and wait in <a href="/review">Review</a>. Nothing goes into stock before you accept it.</p>
-<label for="note">Note for the next photos (optional)</label>
-<input id="note" placeholder="e.g. all from box W-S2-B05, bag says 100 pcs">
+<label for="note">Note for the next photos (optional — type or speak)</label>
+<input id="note" placeholder="e.g. box W-S2-B05, bag opened, 37 pcs">
+<input type="hidden" id="voice-note-id" value="">
+<input type="file" id="voice-file" accept="audio/*" hidden>
+<div class="btns" style="margin-top:8px">
+  <button type="button" class="btn" data-voice-btn data-note="#note" data-voice-id="#voice-note-id" data-voice-box="#voice-box" data-clear="#clear-note" data-voice-file="#voice-file">🎤 Record voice note</button>
+  <button type="button" class="btn" id="clear-note" style="display:none">✕ Clear note</button>
+</div>
+<div id="voice-box" class="voice-box" style="display:none">
+  <span data-voice-status class="small muted"></span>
+  <audio data-voice-player controls preload="metadata" class="voice-audio" style="display:none"></audio>
+</div>
 <div class="btns" style="margin-top:14px">
-  <label class="btn primary huge filebtn">📷 Take photo<input type="file" accept="image/*" capture="environment" data-upload="/api/intake" data-note="#note"></label>
-  <label class="btn huge filebtn">Choose from library<input type="file" accept="image/*" multiple data-upload="/api/intake" data-note="#note"></label>
+  <label class="btn primary huge filebtn">📷 Take photo<input type="file" accept="image/*" capture="environment" data-upload="/api/intake" data-note="#note" data-voice-id="#voice-note-id"></label>
+  <label class="btn huge filebtn">Choose from library<input type="file" accept="image/*" multiple data-upload="/api/intake" data-note="#note" data-voice-id="#voice-note-id"></label>
 </div>
 <div class="queue" id="queue"></div>
 <p id="queue-status" class="small muted"></p>

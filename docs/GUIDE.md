@@ -14,7 +14,7 @@
 - Counting by AI is reliable up to about 20–30 clearly separate parts. Above that, treat the number as an estimate.
 
 ## Every day
-- **Add:** *Add* → *Take photo* (repeat; uploads run in the background) → *Review* → check number, location → *Accept*.
+- **Add:** *Add* → optionally tap *Record voice note* (English or Latvian; say shelf/box code like `W-S2-B05`, count, or whether a bag is opened) → *Take photo* (repeat; uploads run in the background) → *Review* → check number, location → *Accept*. You can also play back or add a voice note on any photo's Review screen.
 - **Already have it?** The review asks: *add as new stock* or *recount (replace)*.
 - **Not free:** reserve for a project, *built in*, *lent* or *broken*: they stay listed but never count as free.
 - **Undo:** item page → History → *Undo*, or *More → History* for everything (me / photo analysis / each AI).

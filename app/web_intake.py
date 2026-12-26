@@ -4,7 +4,7 @@ from fastapi import File, Form, Request, UploadFile
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse, RedirectResponse
 
-from . import config, costs, db, intake, photos, stock
+from . import config, costs, db, intake, photos, stock, voice
 from .stock import StockError
 from .web import back, flash, page
 
@@ -57,14 +57,32 @@ def register(app):
         return page(request, "add.html", nav="add", jobs=intake.jobs(limit=12), usage=costs.usage_summary(),
                     key_set=bool(config.OPENROUTER_API_KEY))
 
+    @app.post("/api/voice-note")
+    async def upload_voice_note(file: UploadFile = File(...)):
+        data = await file.read()
+        try:
+            vn = await anyio.to_thread.run_sync(voice.save_voice_note, data)
+        except voice.VoiceError as e:
+            return JSONResponse({"error": str(e)}, 422)
+        return {
+            "ok": True,
+            "voice_note_id": vn["id"],
+            "uid": vn["uid"],
+            "audio_url": f"/photos/voice/{vn['uid']}.mp3",
+            "transcript": vn["transcript"],
+            "duration_s": float(vn["duration_s"] or 0),
+            "cost_eur": float(vn["cost_eur"] or 0),
+        }
+
     @app.post("/api/intake")
-    async def upload(file: UploadFile = File(...), note: str = Form("")):
+    async def upload(file: UploadFile = File(...), note: str = Form(""), voice_note_id: str = Form("")):
         data = await file.read()
         try:
             p = await anyio.to_thread.run_sync(photos.save_upload, data, file.filename or "")
         except photos.PhotoError as e:
             return JSONResponse({"error": str(e)}, 422)
-        job = await anyio.to_thread.run_sync(intake.create_job, p["id"], note)
+        vn_id = int(voice_note_id) if voice_note_id.strip().isdigit() else None
+        job = await anyio.to_thread.run_sync(intake.create_job, p["id"], note, vn_id)
         return {"ok": True, "job_id": job["id"], "thumb": f"/photos/{p['uid']}/thumb.jpg"}
 
     @app.get("/api/intake/status")
@@ -164,3 +182,13 @@ def register(app):
         intake.retry_job(job_id)
         flash(request, "Queued for a new analysis.")
         return back("/review")
+
+    @app.post("/review/{job_id}/note")
+    def update_job_note(request: Request, job_id: int, note: str = Form(""), voice_note_id: str = Form(""),
+                        reanalyse: str = Form("")):
+        if not intake.get_job(job_id):
+            raise HTTPException(404)
+        vn_id = int(voice_note_id) if voice_note_id.strip().isdigit() else None
+        intake.set_job_note(job_id, note.strip()[:500], vn_id, reanalyse=bool(reanalyse))
+        flash(request, "Queued for a new analysis with your note." if reanalyse else "Note saved.")
+        return back("/review" if reanalyse else f"/review/{job_id}")

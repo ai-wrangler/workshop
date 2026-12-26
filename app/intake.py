@@ -2,12 +2,15 @@
 
 Nothing goes into stock before I accept it on the review screen.
 """
+import re
 from datetime import date
 from decimal import Decimal
 
-from . import config, db, photos, specs as spec_lib, stock
+from . import config, db, photos, specs as spec_lib, stock, voice
 from .db import J
 from .stock import StockError, num
+
+LOC_HINT_RE = re.compile(r"\b([A-Za-z]{1,4}-S\d{1,3}(?:-B\d{1,4})?)\b")
 
 METHOD_FOR_STRATEGY = {"individual": "counted", "label": "label", "estimate": "estimated", "consumable": "estimated",
                        "hidden": "estimated", "lot": "estimated"}
@@ -16,9 +19,20 @@ EDITABLE = {"name", "other_names", "category", "kind", "quantity", "low", "high"
             "notes", "specs"}
 
 
-def create_job(photo_id, note=""):
+def create_job(photo_id, note="", voice_note_id=None):
+    note = (note or "").strip()
+    vn_id = None
+    if voice_note_id:
+        vn = voice.get_voice_note(voice_note_id=voice_note_id)
+        if vn:
+            vn_id = vn["id"]
+            if not note and vn["transcript"]:
+                note = vn["transcript"]
     with db.tx() as cur:
-        cur.execute("INSERT INTO intake_jobs (photo_id, note) VALUES (%s, %s) RETURNING *", (photo_id, (note or "")[:500]))
+        cur.execute(
+            "INSERT INTO intake_jobs (photo_id, note, voice_note_id) VALUES (%s, %s, %s) RETURNING *",
+            (photo_id, note[:500], vn_id),
+        )
         return cur.fetchone()
 
 
@@ -58,36 +72,81 @@ def candidate_from_ai(it, default_location_id=None):
     }
 
 
+def _location_from_note(note):
+    """Finds a shelf/box code like W-S2-B05 or an existing location code in the photo note."""
+    if not note:
+        return None, ""
+    m = LOC_HINT_RE.search(note)
+    if m:
+        code = m.group(1).upper()
+        loc = stock.get_location(code=code)
+        return (loc["id"], "") if loc else (None, code)
+    existing = {l["code"].upper(): l["id"] for l in stock.locations()}
+    for tok in re.findall(r"[A-Za-z0-9-]+", note.upper()):
+        if tok in existing:
+            return existing[tok], ""
+    return None, ""
+
+
 def save_result(job_id, result, seconds):
-    last_loc = db.one("SELECT data->>'location_id' AS l FROM intake_candidates WHERE decision = 'accepted' "
-                      "AND data->>'location_id' IS NOT NULL ORDER BY decided_at DESC LIMIT 1")
-    default_loc = int(last_loc["l"]) if last_loc and last_loc["l"] and last_loc["l"].isdigit() else None
+    job = db.one("SELECT note FROM intake_jobs WHERE id = %s", (job_id,))
+    note_loc_id, note_new_loc = _location_from_note(job["note"] if job else "")
+    if note_loc_id:
+        default_loc = note_loc_id
+    elif note_new_loc:
+        default_loc = None
+    else:
+        last_loc = db.one("SELECT data->>'location_id' AS l FROM intake_candidates WHERE decision = 'accepted' "
+                          "AND data->>'location_id' IS NOT NULL ORDER BY decided_at DESC LIMIT 1")
+        default_loc = int(last_loc["l"]) if last_loc and last_loc["l"] and last_loc["l"].isdigit() else None
     with db.tx() as cur:
         cur.execute("UPDATE intake_jobs SET status = 'ready', result = %s, model = %s, analysed_at = now(), seconds = %s, "
                     "error = '' WHERE id = %s", (J(result), result.get("model", ""), seconds, job_id))
         for pos, it in enumerate(result.get("items") or []):
             data = candidate_from_ai(it, default_loc)
+            if note_new_loc:
+                data["new_location"] = note_new_loc
             matches = stock.find_duplicates(data["name"], data["other_names"], data["part_number"], data["category"])
             cur.execute("INSERT INTO intake_candidates (job_id, position, data, matches, mode) VALUES (%s,%s,%s,%s,%s)",
                         (job_id, pos, J(data), J(matches), "" if matches else "new_item"))
 
 
 def jobs(statuses=None, limit=200):
-    sql = ("SELECT j.*, p.uid, p.width, p.height, "
+    sql = ("SELECT j.*, p.uid, p.width, p.height, vn.uid AS voice_uid, vn.duration_s AS voice_duration, "
            "(SELECT count(*) FROM intake_candidates c WHERE c.job_id = j.id) AS n_items, "
            "(SELECT count(*) FROM intake_candidates c WHERE c.job_id = j.id AND c.decision = 'pending') AS n_pending "
-           "FROM intake_jobs j JOIN photos p ON p.id = j.photo_id ")
+           "FROM intake_jobs j JOIN photos p ON p.id = j.photo_id LEFT JOIN voice_notes vn ON vn.id = j.voice_note_id ")
     if statuses:
         return db.all_(sql + "WHERE j.status = ANY(%s) ORDER BY j.id DESC LIMIT %s", (list(statuses), limit))
     return db.all_(sql + "ORDER BY j.id DESC LIMIT %s", (limit,))
 
 
 def get_job(job_id):
-    job = db.one("SELECT j.*, p.uid, p.width, p.height, p.id AS photo_id FROM intake_jobs j JOIN photos p ON p.id = j.photo_id "
+    job = db.one("SELECT j.*, p.uid, p.width, p.height, p.id AS photo_id, "
+                 "vn.uid AS voice_uid, vn.duration_s AS voice_duration "
+                 "FROM intake_jobs j JOIN photos p ON p.id = j.photo_id "
+                 "LEFT JOIN voice_notes vn ON vn.id = j.voice_note_id "
                  "WHERE j.id = %s", (job_id,))
     if job:
         job["candidates"] = db.all_("SELECT * FROM intake_candidates WHERE job_id = %s ORDER BY position, id", (job_id,))
     return job
+
+
+def set_job_note(job_id, note, voice_note_id=None, reanalyse=False):
+    vn_id = None
+    if voice_note_id:
+        vn = voice.get_voice_note(voice_note_id=voice_note_id)
+        if vn:
+            vn_id = vn["id"]
+            if not note and vn["transcript"]:
+                note = vn["transcript"]
+    with db.tx() as cur:
+        cur.execute(
+            "UPDATE intake_jobs SET note = %s, voice_note_id = COALESCE(%s, voice_note_id) WHERE id = %s",
+            ((note or "")[:500], vn_id, job_id),
+        )
+    if reanalyse:
+        retry_job(job_id)
 
 
 def get_candidate(cid):

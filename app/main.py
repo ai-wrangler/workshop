@@ -81,8 +81,8 @@ class SignInGate:
         return await RedirectResponse(f"/login?next={quote(target)}", 303)(scope, receive, send)
 
 
-BASE_CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
-            "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+BASE_CSP = ("default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; "
+            "script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
 
 
 class SecurityHeaders:
