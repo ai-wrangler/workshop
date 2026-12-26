@@ -6,7 +6,7 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink); font-size: 17px; line-height: 1.45; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-size: 17px; line-height: 1.45; overflow-x: clip; }
 main { max-width: 760px; margin: 0 auto; padding: 8px 14px calc(96px + env(safe-area-inset-bottom)); }
 a { color: var(--accent); }
 h1 { font-size: 1.45rem; margin: 10px 0 12px; line-height: 1.2; }
@@ -54,7 +54,7 @@ nav.bottom svg { width: 26px; height: 26px; fill: none; stroke: currentColor; st
 
 /* forms and buttons */
 label { display: block; font-weight: 600; font-size: .92rem; margin: 12px 0 5px; }
-input, select, textarea { width: 100%; min-height: var(--tap); padding: 12px 14px; font: inherit; color: inherit;
+input, select, textarea { width: 100%; min-width: 0; min-height: var(--tap); padding: 12px 14px; font: inherit; color: inherit;
   background: #fff; border: 1px solid #cfccc3; border-radius: 12px; }
 textarea { min-height: 90px; }
 input:focus, select:focus, textarea:focus { outline: 3px solid var(--accent-soft); border-color: var(--accent); }
@@ -73,6 +73,7 @@ input[type=checkbox], input[type=radio] { width: 24px; min-height: 24px; height:
 .btns > * { flex: 1 1 140px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.grid2 > *, .grid3 > *, .stepper > *, .search > * { min-width: 0; }
 .inline { display: inline; }
 form.inline { display: inline; }
 
