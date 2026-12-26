@@ -131,3 +131,14 @@ def test_budget_pauses_analysis(client, monkeypatch):
     job = intake.create_job(p["id"])
     worker.process(worker._claim())
     assert intake.get_job(job["id"])["status"] == "paused_budget"
+
+
+def test_box_clamping_and_dict_specs():
+    assert vision._box_list({"x0": 900, "y0": 1200, "x1": 100, "y1": -20}) == [100.0, 0.0, 900.0, 1000.0]
+    cand = intake.candidate_from_ai({
+        "name": "BME280 module",
+        "quantity": 2,
+        "specs": {"voltage": "3.3 V", "interface": {"value": "I2C", "source": "read"}},
+    })
+    assert cand["specs"]["voltage"] == {"value": "3.3 V", "source": "general_knowledge"}
+    assert cand["specs"]["interface"] == {"value": "I2C", "source": "read"}

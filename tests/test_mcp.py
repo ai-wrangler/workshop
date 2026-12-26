@@ -201,6 +201,42 @@ def test_loopback_redirect_any_port(anon, client):
     assert "localhost" in page.text and "Allow it only if you just started it yourself" in page.text
 
 
+def test_oauth_offline_access_scope(anon, client):
+    r = anon.post("/register", json={
+        "client_name": "Claude",
+        "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+        "token_endpoint_auth_method": "none",
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "scope": "workshop offline_access",
+    })
+    assert r.status_code == 201, r.text
+    client_id = r.json()["client_id"]
+    verifier, challenge = _pkce()
+    r = anon.get("/authorize", params={
+        "response_type": "code", "client_id": client_id,
+        "redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+        "code_challenge": challenge, "code_challenge_method": "S256",
+        "state": "oa1", "resource": "http://localhost/mcp", "scope": "workshop offline_access",
+    })
+    assert r.status_code == 302 and "/oauth/consent?req=" in r.headers["location"]
+    req = parse_qs(urlparse(r.headers["location"]).query)["req"][0]
+    back = client.post("/oauth/consent", data={"req": req, "decision": "allow"}).headers["location"]
+    code = parse_qs(urlparse(back).query)["code"][0]
+    t = anon.post("/token", data={
+        "grant_type": "authorization_code", "code": code, "client_id": client_id,
+        "redirect_uri": "https://claude.ai/api/mcp/auth_callback", "code_verifier": verifier,
+    })
+    assert t.status_code == 200, t.text
+    tok = t.json()
+    assert tool(anon, tok["access_token"], "workshop_overview")["items"] == 0
+    refreshed = anon.post("/token", data={
+        "grant_type": "refresh_token", "refresh_token": tok["refresh_token"], "client_id": client_id,
+    })
+    assert refreshed.status_code == 200, refreshed.text
+    assert tool(anon, refreshed.json()["access_token"], "workshop_overview")["items"] == 0
+
+
 def test_revoked_app_loses_access(anon, client):
     from app import oauth
     client_id = _register(anon)

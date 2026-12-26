@@ -82,7 +82,7 @@ def _register(info):
         p = urlparse(str(uri))
         if not (p.scheme == "https" or is_loopback(uri)):
             raise RegistrationError("invalid_redirect_uri", "Redirect URIs must use https, or http on localhost.")
-    info.scope = SCOPE
+    info.scope = f"{SCOPE} offline_access"
     with db.tx() as cur:
         cur.execute("INSERT INTO oauth_clients (client_id, info) VALUES (%s, %s)",
                     (info.client_id, J(info.model_dump(mode="json", exclude_none=True))))
@@ -153,6 +153,7 @@ def _load_code(client_id, code):
 
 
 def _issue(cur, client_id, scopes, grant_id):
+    scopes = sorted(set((scopes or []) + [SCOPE]))
     access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(40)
     now = datetime.now(timezone.utc)
     cur.execute("INSERT INTO oauth_tokens (token_hash, kind, client_id, scopes, resource, grant_id, expires_at) "

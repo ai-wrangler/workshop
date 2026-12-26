@@ -65,8 +65,12 @@ auth_settings = AuthSettings(
     issuer_url=config.PUBLIC_URL,
     resource_server_url=config.MCP_URL,
     required_scopes=[oauth.SCOPE],
-    client_registration_options=ClientRegistrationOptions(enabled=True, valid_scopes=[oauth.SCOPE],
-                                                          default_scopes=[oauth.SCOPE]),
+    scopes_supported=[oauth.SCOPE],
+    client_registration_options=ClientRegistrationOptions(
+        enabled=True,
+        valid_scopes=[oauth.SCOPE, "offline_access"],
+        default_scopes=[oauth.SCOPE, "offline_access"],
+    ),
     revocation_options=RevocationOptions(enabled=True),
     validate_token_resource=True,
 )
@@ -559,8 +563,13 @@ def transport_security():
     host = config.PUBLIC_URL.split("://", 1)[1]
     return TransportSecuritySettings(
         allowed_hosts=[host, "127.0.0.1:*", "localhost:*", "testserver"],
-        allowed_origins=[config.PUBLIC_URL, "https://claude.ai", "https://claude.com", "https://chatgpt.com",
-                         "http://127.0.0.1:*", "http://localhost:*"],
+        allowed_origins=[
+            config.PUBLIC_URL, "https://claude.ai", "https://claude.com",
+            "https://chatgpt.com", "https://chat.openai.com",
+            "https://gemini.google.com", "https://grok.com", "https://x.com",
+            "https://www.perplexity.ai", "https://perplexity.ai",
+            "http://127.0.0.1:*", "http://localhost:*",
+        ],
     )
 
 

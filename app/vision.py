@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import time
+from decimal import Decimal
 
 import httpx
 
@@ -163,14 +164,42 @@ def call_model(model, system, text, image_jpeg, job_id=None, purpose="analyse", 
 
 
 def _box_list(box):
+    vals = None
     if isinstance(box, dict):
         try:
-            return [float(box["x0"]), float(box["y0"]), float(box["x1"]), float(box["y1"])]
+            vals = [float(box["x0"]), float(box["y0"]), float(box["x1"]), float(box["y1"])]
         except (KeyError, TypeError, ValueError):
             return None
-    if isinstance(box, list) and len(box) == 4:
-        return [float(v) for v in box]
-    return None
+    elif isinstance(box, list) and len(box) == 4:
+        try:
+            vals = [float(v) for v in box]
+        except (TypeError, ValueError):
+            return None
+    if not vals:
+        return None
+    x0, x1 = sorted((max(0.0, min(1000.0, vals[0])), max(0.0, min(1000.0, vals[2]))))
+    y0, y1 = sorted((max(0.0, min(1000.0, vals[1])), max(0.0, min(1000.0, vals[3]))))
+    return [x0, y0, x1, y1]
+
+
+def _spec_list(raw):
+    out = []
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            if not k or v in (None, "", []):
+                continue
+            if isinstance(v, dict):
+                val, src = v.get("value"), v.get("source") or "general_knowledge"
+            else:
+                val, src = v, "general_knowledge"
+            if val not in (None, "", []):
+                out.append({"key": str(k), "value": str(val), "source": src})
+    elif isinstance(raw, list):
+        for s in raw:
+            if isinstance(s, dict) and s.get("key") and s.get("value") not in (None, "", []):
+                out.append({"key": str(s["key"]), "value": str(s["value"]),
+                            "source": s.get("source") or "general_knowledge"})
+    return out
 
 
 def _points(raw, limit=80):
@@ -198,19 +227,24 @@ def needs_second_look(it):
         or (it.get("identification") != "sure" and it.get("kind") != "lot")
 
 
-def analyse(photo, model, job_id=None, note="", second_look=True, opencv=True):
+def analyse(photo, model, job_id=None, note="", second_look=True, opencv=True, purpose="analyse"):
     """Full analysis of one photo. Returns the structured result stored on the job."""
     started = time.time()
     img = photos.load_rgb(photo)
     first_jpeg = photos.jpeg_bytes(img, max_side=2048)
     user_text = "Analyse this photo." + (f" The owner says: {note}" if note else "")
-    first, _ = call_model(model, FIRST_LOOK, user_text, first_jpeg, job_id, "analyse")
+    first_purpose = "test" if purpose == "test" else "analyse"
+    second_purpose = "test" if purpose == "test" else "second_look"
+    first, first_eur = call_model(model, FIRST_LOOK, user_text, first_jpeg, job_id, first_purpose)
+    total_eur = Decimal(str(first_eur or 0))
     items = first.get("items") or []
     result = {"model": model, "photo_quality": first.get("photo_quality"), "photo_notes": first.get("photo_notes"),
               "items": []}
     looks = 0
     for it in items:
         it = dict(it)
+        it["specs"] = _spec_list(it.get("specs"))
+        it["capabilities"] = _spec_list(it.get("capabilities"))
         box = _box_list(it.get("box"))
         it["box"] = box
         it["points"] = _points(it.get("points"), 60)
@@ -226,8 +260,9 @@ def analyse(photo, model, job_id=None, note="", second_look=True, opencv=True):
                     prompt = SECOND_LOOK.format(name=it.get("name"), quantity=it.get("quantity"), unit=it.get("unit"),
                                                 low=it.get("low"), high=it.get("high"), strategy=it.get("strategy"),
                                                 reasoning=it.get("reasoning"))
-                    second, _ = call_model(model, "You check details in close-up photos. JSON only.", prompt,
-                                           photos.jpeg_bytes(region, max_side=2048), job_id, "second_look", 3000)
+                    second, second_eur = call_model(model, "You check details in close-up photos. JSON only.", prompt,
+                                                    photos.jpeg_bytes(region, max_side=2048), job_id, second_purpose, 3000)
+                    total_eur += Decimal(str(second_eur or 0))
                     _merge_second_look(it, second, px_box, img.size)
                 except VisionError as e:
                     it["second_look_error"] = str(e)
@@ -243,6 +278,7 @@ def analyse(photo, model, job_id=None, note="", second_look=True, opencv=True):
         result["items"].append(it)
     result["seconds"] = round(time.time() - started, 1)
     result["second_looks"] = looks
+    result["cost_eur"] = float(round(total_eur, 5))
     return result
 
 
@@ -267,10 +303,12 @@ def _merge_second_look(it, second, px_box, size):
         it["first_look_name"] = it.get("name")
         it["name"] = second["name"]
         it["identification"] = "sure"
-    seen = {(s.get("key") or "").lower() for s in it.get("specs") or [] if isinstance(s, dict)}
-    for s in second.get("specs") or []:
-        if isinstance(s, dict) and s.get("key") and (s.get("key") or "").lower() not in seen:
-            it.setdefault("specs", []).append(s)
+    it["specs"] = _spec_list(it.get("specs"))
+    seen = {(s.get("key") or "").lower() for s in it["specs"]}
+    for s in _spec_list(second.get("specs")):
+        if (s.get("key") or "").lower() not in seen:
+            it["specs"].append(s)
+            seen.add((s.get("key") or "").lower())
     if second.get("reasoning"):
         it["second_look_reasoning"] = second["reasoning"]
     if count is not None:

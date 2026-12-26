@@ -21,9 +21,12 @@ def test_mcp_needs_a_token(anon):
     assert 'resource_metadata="http://localhost/.well-known/oauth-protected-resource/mcp"' in r.headers["www-authenticate"]
     meta = anon.get("/.well-known/oauth-protected-resource/mcp").json()
     assert meta["resource"] == "http://localhost/mcp"
+    meta_root = anon.get("/.well-known/oauth-protected-resource").json()
+    assert meta_root["resource"] == "http://localhost/mcp"
     asm = anon.get("/.well-known/oauth-authorization-server").json()
     assert asm["registration_endpoint"] == "http://localhost/register"
     assert asm["code_challenge_methods_supported"] == ["S256"]
+    assert set(asm["scopes_supported"]) == {"workshop", "offline_access"}
 
 
 def test_wrong_password_and_rate_limit(anon):

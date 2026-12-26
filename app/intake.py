@@ -5,7 +5,7 @@ Nothing goes into stock before I accept it on the review screen.
 from datetime import date
 from decimal import Decimal
 
-from . import config, db, photos, stock
+from . import config, db, photos, specs as spec_lib, stock
 from .db import J
 from .stock import StockError, num
 
@@ -28,14 +28,8 @@ def candidate_from_ai(it, default_location_id=None):
     if it.get("counts_disagree"):
         method = "estimated"
     names = [n for n in [it.get("name_lv"), *(it.get("other_names") or [])] if n]
-    specs = {}
-    for s in it.get("specs") or []:
-        if isinstance(s, dict) and s.get("key") and s.get("value") not in (None, ""):
-            specs[s["key"]] = {"value": str(s["value"]), "source": s.get("source") or "general_knowledge"}
-    caps = {}
-    for s in it.get("capabilities") or []:
-        if isinstance(s, dict) and s.get("key") and s.get("value") not in (None, ""):
-            caps[s["key"]] = {"value": str(s["value"]), "source": s.get("source") or "general_knowledge"}
+    specs = spec_lib.clean_specs(it.get("specs"), default_source="general_knowledge")
+    caps = spec_lib.clean_specs(it.get("capabilities"), default_source="general_knowledge")
     suggestions = []
     if it.get("suggest_spread_out"):
         suggestions.append("spread")

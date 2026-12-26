@@ -10,7 +10,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
 
-from . import auth, config, db, worker
+from . import auth, config, db, oauth, worker
 from .mcp_server import mcp, mcp_app
 
 log = logging.getLogger("uvicorn.error")
@@ -126,6 +126,18 @@ def health():
 @app.get("/robots.txt")
 def robots():
     return PlainTextResponse("User-agent: *\nDisallow: /\n")
+
+
+@app.api_route("/.well-known/oauth-protected-resource", methods=["GET", "OPTIONS"])
+def prm_root():
+    headers = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS",
+               "Access-Control-Allow-Headers": "*"}
+    return JSONResponse({
+        "resource": config.MCP_URL,
+        "authorization_servers": [config.PUBLIC_URL],
+        "bearer_methods_supported": ["header"],
+        "scopes_supported": [oauth.SCOPE],
+    }, headers=headers)
 
 
 from . import web, web_intake  # noqa: E402  (routes register themselves on `app`)
